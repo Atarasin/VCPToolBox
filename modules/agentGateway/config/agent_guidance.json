@@ -165,8 +165,9 @@
       },
       "workflow": [
         "新会话首次实质回答前、以及话题切换时，先调 gateway_agent_bootstrap 并把用户当前问题原文放进 query；返回带 GATEWAY NOTICE 时带 query 重调一次。",
-        "按 Nexus.txt §1 完成项目定位（读 .nexus-project）后，先翻项目日记本再翻通用日记本，分两次显式调用 gateway_memory_search / gateway_context_assemble。",
-        "会话收尾或得出确定结论时按双轨路由写入：项目事实进项目本，泛化经验进通用本。"
+        "按 Nexus.txt §1 完成作用域定位：向上查找以及全仓枚举 `.nexus-project`，建立「就近优先」的作用域栈（S0 子仓 → S1 仓库根），子仓名必须取子仓自己的标记名，不能沿用根名。",
+        "按「S0 → 上级作用域 → 通用两本」分轮显式调用 gateway_memory_search / gateway_context_assemble（同一轮内用 diaries 数组），不要把子仓本、根本与通用本混在一次调用里；冲突以最近作用域为准。",
+        "会话收尾或得出确定结论时按「作用域 + 双轨」写入：先判定事实在哪一层成立（子仓本 / 根项目本），再把泛化经验写进通用本；根本只留跨子仓事实与指针，不当子仓记忆的汇总册。"
       ],
       "skill": {
         "domain": "跨项目编码辅助",
