@@ -492,6 +492,14 @@ async function buildRiverFileCandidates({ targetDiaries, query, ragOptions, ragR
  * 共享 search/context 的检索主流程，避免在 adapter 内复制实现。
  */
 async function collectRagItems(params) {
+    const { ragRetrieverPort } = params;
+    if (ragRetrieverPort?.withMemoObservationScope) {
+        return ragRetrieverPort.withMemoObservationScope(() => collectRagItemsInScope(params));
+    }
+    return collectRagItemsInScope(params);
+}
+
+async function collectRagItemsInScope(params) {
     const { query, ragOptions, ragRetrieverPort } = params;
     if (!ragRetrieverPort?.available) {
         return { success: false, status: 500, code: OPENCLAW_ERROR_CODES.RAG_SEARCH_ERROR,

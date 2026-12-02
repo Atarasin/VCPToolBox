@@ -3,6 +3,65 @@ const test = require('node:test');
 
 const { createRagBindings } = require('../../../modules/agentGateway/composition/vcpPortBindings');
 const { createRagRetrieverPort } = require('../../../modules/agentGateway/ports');
+const { collectRagItems } = require('../../../modules/agentGateway/core/recall/ragRetriever');
+const knowledgeBaseManager = require('../../../KnowledgeBaseManager');
+
+test('gateway recall releases its prepared observation after success and after an exception', async () => {
+    const active = new Set();
+    const manager = Object.assign(Object.create(knowledgeBaseManager), createMockKnowledgeBaseManager());
+    manager.tagIndex = {
+        async runMemoPipeline() {
+            const observationHandle = `handle-${++sequence}`;
+            active.add(observationHandle);
+            return { metadataJson: JSON.stringify({ observationHandle }) };
+        },
+        releaseMemoObservation(handle) { return active.delete(handle); }
+    };
+    let sequence = 0;
+    manager.applyTagBoostAsync = async (vector) => {
+        const pipeline = await manager._runMemoPipelineShared(
+            'test.sqlite', 'artifact', '{}', vector, new Float32Array()
+        );
+        return { vector, preparedMemoObservation: JSON.parse(pipeline.metadataJson) };
+    };
+    const parseError = new Error('time parsing failed after sensing');
+    let parseFailed = false;
+    const ragPlugin = { timeParser: { parse() {
+        if (parseFailed) throw parseError;
+        return [];
+    } } };
+    const executeNativeRiverQuery = manager.executeNativeRiverQuery;
+    manager.executeNativeRiverQuery = async (query, options) => {
+        assert.equal(active.has(options.preparedMemoObservation.observationHandle), true);
+        return executeNativeRiverQuery(query, options);
+    };
+    const port = createRagRetrieverPort(createRagBindings(manager, ragPlugin, MOCK_EMBEDDING_UTILS));
+    const params = {
+        query: 'test observation cleanup',
+        requestedDiaries: ['D1', 'D2'],
+        agentId: 'MCPMidas',
+        ragOptions: { k: 5, tagMemo: true, timeAware: true },
+        ragRetrieverPort: port,
+        ragConfig: { allowCrossRoleAccess: true }
+    };
+
+    const previousMode = process.env.AGENT_GATEWAY_RECALL_MODE;
+    process.env.AGENT_GATEWAY_RECALL_MODE = 'river';
+    try {
+        const result = await collectRagItems(params);
+        assert.equal(result.success, true);
+        assert.equal(result.riverEngine.degraded, null);
+        assert.equal(active.size, 0);
+
+        parseFailed = true;
+        await assert.rejects(collectRagItems(params), (error) => error === parseError);
+        assert.equal(active.size, 0);
+        assert.equal(sequence, 2);
+    } finally {
+        if (previousMode === undefined) delete process.env.AGENT_GATEWAY_RECALL_MODE;
+        else process.env.AGENT_GATEWAY_RECALL_MODE = previousMode;
+    }
+});
 
 function createMockKnowledgeBaseManager({ riverError } = {}) {
     const calls = { river: [], search: [] };

@@ -234,6 +234,9 @@ function createRagBindings(knowledgeBaseManager, ragPlugin, embeddingUtils) {
     return {
         embedQuery: createEmbeddingBinding(knowledgeBaseManager, ragPlugin, embeddingUtils),
         listDiaries: () => listDiariesFromHost(knowledgeBaseManager),
+        withMemoObservationScope: typeof knowledgeBaseManager?.withMemoObservationScope === 'function'
+            ? (operation) => knowledgeBaseManager.withMemoObservationScope(operation)
+            : null,
         // The host search API requires the historical 1.33 fusion coefficient.
         // geodesicRerank 已随上游 TagMemo/DTSC 检索退役（宿主对该选项直接抛错），
         // 此处不再转发；RiverMemo 统一管线内含重排。

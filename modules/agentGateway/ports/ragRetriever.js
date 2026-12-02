@@ -6,6 +6,7 @@ const OPTIONAL_METHODS = Object.freeze([
     'getBM25FileCandidates',
     'enhanceSemanticGroups',
     'applyTagBoost',
+    'withMemoObservationScope',
     'parseTimeRanges',
     'getTimeRangeFilePaths',
     'getChunksByFilePaths',
