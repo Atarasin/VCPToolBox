@@ -1,20 +1,20 @@
 {
-  "artifactId": "skill:MCPMidas:claude:sha256:bb3dadd2e180e2c8d539a9972c56e3315fbfd7cc0d0868ba272abb2ecbf631dd",
+  "artifactId": "skill:MCPMidas:claude:sha256:1698eb95277fa4f520718bcfe3ae59ed7bb2554e69b2ed1b3595da8dfe50ab39",
   "agentId": "MCPMidas",
   "format": "claude",
-  "guidanceRevision": "sha256:bb3dadd2e180e2c8d539a9972c56e3315fbfd7cc0d0868ba272abb2ecbf631dd",
+  "guidanceRevision": "sha256:1698eb95277fa4f520718bcfe3ae59ed7bb2554e69b2ed1b3595da8dfe50ab39",
   "generatedWith": "agent-gateway-skill-generator/1",
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 7044,
-      "sha256": "f470fc4fa77322f78c6218e69d32f355697930d6662b4fd6369b3a10ffe041de"
+      "bytes": 7455,
+      "sha256": "f09c44c93f5717e738801d8583ab494c4671eb8316f4fe79345edd16759f9136"
     },
     {
       "path": "INSTALL.md",
-      "bytes": 2376,
-      "sha256": "515a3c327641e6116b4f348a0ab1e46fbd6d2b1787de1ae6881b9cfe1f9bc651"
+      "bytes": 2578,
+      "sha256": "05223c28a615f34f2e1932827f193bd57fb3f6f92611dac0ddf388874e1eee82"
     }
   ],
-  "contentHash": "sha256:89f65bb2dc3a08ff4e11e90d7bf758816355c89dd1582b44e271fe49379cec1a"
+  "contentHash": "sha256:d2112fb38297d8ad11b929bb439dbefd09d9c19103ffef1849e3d5d70b5a80bb"
 }

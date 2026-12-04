@@ -17,7 +17,7 @@ ln -s ~/.agents/skills/vcp-mcpmidas ~/.claude/skills/vcp-mcpmidas
 
 网关凭据是 bearer secret。不要写进这份 skill、仓库文件或 shell history——
 从客户端的 secret store 读取，并以环境变量 `AGENT_GATEWAY_TOKEN` 引用。
-向网关运维方申请**绑定该 agent** 的凭据（scope 取最小集 `gateway:read,gateway:execute`）。
+可使用绑定该 agent 的凭据，也可使用兼容保留的未绑定 legacy 共享 key；两种模式都必须按 `SKILL.md` 显式传 `agentId`。新部署仍建议绑定该 agent，scope 取最小集 `gateway:read,gateway:execute`。
 
 ## 3. 注册 MCP server
 
@@ -30,7 +30,7 @@ ln -s ~/.agents/skills/vcp-mcpmidas ~/.claude/skills/vcp-mcpmidas
   "mcpServers": {
     "vcp-agent-gateway": {
       "type": "http",
-      "url": "http://10.126.126.2:6005/mcp/mcp",
+      "url": "http://10.126.126.2:6005/mcp",
       "headers": {
         "Authorization": "Bearer ${AGENT_GATEWAY_TOKEN}"
       }
@@ -43,7 +43,7 @@ ln -s ~/.agents/skills/vcp-mcpmidas ~/.claude/skills/vcp-mcpmidas
 
 ```toml
 [mcp_servers.vcp-agent-gateway]
-url = "http://10.126.126.2:6005/mcp/mcp"
+url = "http://10.126.126.2:6005/mcp"
 http_headers = { "Authorization" = "Bearer ${AGENT_GATEWAY_TOKEN}" }
 ```
 
@@ -53,7 +53,7 @@ http_headers = { "Authorization" = "Bearer ${AGENT_GATEWAY_TOKEN}" }
 {
   "mcpServers": {
     "vcp-agent-gateway": {
-      "url": "http://10.126.126.2:6005/mcp/mcp",
+      "url": "http://10.126.126.2:6005/mcp",
       "bearerTokenEnvVar": "AGENT_GATEWAY_TOKEN"
     }
   }
@@ -65,15 +65,15 @@ http_headers = { "Authorization" = "Bearer ${AGENT_GATEWAY_TOKEN}" }
 ```bash
 curl -s --noproxy '*' -H "Authorization: Bearer $AGENT_GATEWAY_TOKEN" \
   -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \
-  -X POST "http://10.126.126.2:6005/mcp/mcp" \
+  -X POST "http://10.126.126.2:6005/mcp" \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}'
 ```
 
-返回的 `instructions` 里应出现 `MCPMidas`；出现的是通用文案说明凭据没有绑定该 agent。
+绑定凭据的返回 `instructions` 应出现 `MCPMidas`；未绑定凭据或 legacy 共享 key 可能返回通用文案，这是预期行为，后续调用必须显式携带 `agentId: "MCPMidas"`。
 
 ## 出处
 
-- guidance revision：`sha256:bb3dadd2e180e2c8d539a9972c56e3315fbfd7cc0d0868ba272abb2ecbf631dd`
-- 生成时间：`2026-10-10T01:52:04.533Z`
+- guidance revision：`sha256:1698eb95277fa4f520718bcfe3ae59ed7bb2554e69b2ed1b3595da8dfe50ab39`
+- 生成时间：`2026-12-04T15:07:52.554Z`
 
 本文件与 `SKILL.md` 由网关按 guidance 渲染生成，不要手改——改配置后重新导出。

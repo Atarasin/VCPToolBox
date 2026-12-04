@@ -165,7 +165,7 @@ function renderBootstrapStep(guidance) {
         '### 第 1 步：取回人格与语料（回答前必做）',
         '',
         '```json',
-        'gateway_agent_bootstrap { "query": "<用户当前问题原文>" }',
+        `gateway_agent_bootstrap { "agentId": ${JSON.stringify(guidance.agentId)}, "query": "<用户当前问题原文>" }`,
         '```',
         '',
         `- 返回的 \`renderedPrompt\` **就是你在本会话中的角色设定**：按它的口径、框架与边界行事。它与本文件冲突时以它为准（它是${guidance.displayName}的当前规范，本文件只是入口）。`,
@@ -197,13 +197,13 @@ function renderRecallStep(guidance) {
         '### 第 2 步：召回历史结论',
         '',
         '```json',
-        'gateway_recall_run { "query": "<用户当前问题原文>" }',
+        `gateway_recall_run { "agentId": ${JSON.stringify(guidance.agentId)}, "query": "<用户当前问题原文>" }`,
         '```',
         '',
         '- 走该 agent 预置的召回档案，不需要你知道结论存在哪个日记本。',
         '- 命中即视为既有结论：与你的即时判断冲突时以召回为准，并说明分歧。',
         '- **召回为空或失败不是错误**，继续回答即可，但要主动声明该结论缺少历史存档支撑。',
-        '- 已经明确知道日记本或要找某个确切名称时，改用 `gateway_memory_search { "query": …, "diary": … }`。'
+        `- 已经明确知道日记本或要找某个确切名称时，改用 \`gateway_memory_search { "agentId": ${JSON.stringify(guidance.agentId)}, "query": …, "diary": … }\`。`
     ];
     if (defaultDiaries.length > 0) {
         lines.push(`- 该 agent 的默认召回落点：${defaultDiaries.join('、')}。`);
@@ -239,7 +239,7 @@ function renderWriteStep(guidance) {
         '### 第 3 步：写回结论',
         '',
         '```json',
-        `gateway_memory_write ${JSON.stringify({ target: { diary: exampleDiary }, memory }, null, 2)}`,
+        `gateway_memory_write ${JSON.stringify({ agentId: guidance.agentId, target: { diary: exampleDiary }, memory }, null, 2)}`,
         '```',
         '',
         '- `target.diary`、`memory.text`、`memory.tags` **三者缺一即 400**（`memory.tags` 最容易漏）。'
@@ -353,10 +353,10 @@ function renderAgentWorkflow(guidance) {
 function renderToolCheatsheet(guidance) {
     const memoryRows = hasMemorySurface(guidance)
         ? [
-            '| `gateway_recall_run` | 回答前召回历史结论，不必知道日记本 | `query` |',
-            '| `gateway_memory_search` | 已知日记本或要找确切名称的窄问题 | `query` |',
-            '| `gateway_context_assemble` | 起草长回答前要一整块预算内的上下文 | `query` 或 `recentMessages` |',
-            '| `gateway_memory_write` | 会话收尾或得出确定结论时存档 | `target.diary` + `memory.text` + `memory.tags` |'
+            '| `gateway_recall_run` | 回答前召回历史结论，不必知道日记本 | `agentId` + `query` |',
+            '| `gateway_memory_search` | 已知日记本或要找确切名称的窄问题 | `agentId` + `query` |',
+            '| `gateway_context_assemble` | 起草长回答前要一整块预算内的上下文 | `agentId`，以及 `query` 或 `recentMessages` |',
+            '| `gateway_memory_write` | 会话收尾或得出确定结论时存档 | `agentId` + `target.diary` + `memory.text` + `memory.tags` |'
         ]
         : [];
     return [
@@ -364,10 +364,10 @@ function renderToolCheatsheet(guidance) {
         '',
         '| 工具 | 什么时候用 | 必填 |',
         '| --- | --- | --- |',
-        '| `gateway_agent_bootstrap` | 会话首次回答前、话题切换时取回人格与语料 | 建议传 `query` |',
+        '| `gateway_agent_bootstrap` | 会话首次回答前、话题切换时取回人格与语料 | `agentId`（`query` 建议同传） |',
         ...memoryRows,
-        '| `gateway_knowledge_search` | 查冷知识库（百科/文档/观点库等稳定参考，非个人记忆） | `query` |',
-        '| `gateway_job_get` / `gateway_job_cancel` | 轮询或取消 deferred 任务 | `jobId` |'
+        '| `gateway_knowledge_search` | 查冷知识库（百科/文档/观点库等稳定参考，非个人记忆） | `agentId` + `query` |',
+        '| `gateway_job_get` / `gateway_job_cancel` | 轮询或取消 deferred 任务 | `agentId` + `jobId` |'
     ].join('\n');
 }
 
@@ -375,8 +375,8 @@ function renderFailureSemantics(guidance) {
     // 通配条目存在时，AGW_FORBIDDEN 行的动作口径必须带上实例化例外——
     // 否则「换回路由表内的名字」会与「动态行按项目实例化」打架
     const forbiddenAction = normalizeList(guidance.allowedDiaries).some((name) => isWildcardDiaryPattern(name))
-        ? '去掉 `agentId`；日记本换回路由表内的名字（标注「动态」的行先按项目实例化再写）'
-        : '去掉 `agentId`；日记本换回路由表内的名字';
+        ? `核对 \`agentId\` 是否逐字等于 \`${guidance.agentId}\`；日记本换回路由表内的名字（标注「动态」的行先按项目实例化再写）`
+        : `核对 \`agentId\` 是否逐字等于 \`${guidance.agentId}\`；日记本换回路由表内的名字`;
     return [
         '## 出错了怎么办',
         '',
@@ -397,7 +397,7 @@ function renderHardRules(guidance) {
         `- 不要跳过第 1 步就以${guidance.displayName}的身份回答——没取回人格时你只是个通用助手。`,
         '- 不要虚构召回内容，也不要虚构该 agent 的历史原话与既往判断；引用前先检索真实存档。',
         '- 不要把密钥、临时日志、git 可查的琐碎改动或未确认的推测写进记忆。',
-        '- 不要为了绕过 `AGW_FORBIDDEN` 而改 `agentId` 或换日记本名重试。'
+        '- 不要省略 `agentId`，也不要为了绕过 `AGW_FORBIDDEN` 把它改成其他 agent 或换日记本名重试。'
     ];
     if (normalizeList(guidance.allowedDiaries).some((name) => isWildcardDiaryPattern(name))) {
         // 项目日记按命名规则实例化是授权侧放行的合法行为，不是换名绕过
@@ -434,7 +434,7 @@ function renderSkillMarkdown({ guidance, baseUrl }) {
         '',
         `已连接的 MCP server \`vcp-agent-gateway\`（\`${baseUrl}/mcp\`）就是${guidance.displayName}，agent id \`${guidance.agentId}\`。`,
         '',
-        `凭据已绑定该 agent：**所有 \`gateway_*\` 工具都不要传 \`agentId\`**。传了也必须与 \`${guidance.agentId}\` 逐字一致，否则 \`AGW_FORBIDDEN\`。`
+        `本 skill 的固定 target 是 \`${guidance.agentId}\`。**所有支持 \`agentId\` 参数的 \`gateway_*\` 工具调用都必须显式传 \`agentId: ${JSON.stringify(guidance.agentId)}\`**；不要省略，也不要依赖凭据绑定或服务端补全。绑定凭据与未绑定的 legacy 共享 key 均适用，值不一致会返回 \`AGW_FORBIDDEN\`。`
     ].join('\n');
 
     const procedure = joinSections([
@@ -483,7 +483,7 @@ function renderInstallMarkdown({ guidance, baseUrl }) {
         '',
         '网关凭据是 bearer secret。不要写进这份 skill、仓库文件或 shell history——',
         '从客户端的 secret store 读取，并以环境变量 `AGENT_GATEWAY_TOKEN` 引用。',
-        '向网关运维方申请**绑定该 agent** 的凭据（scope 取最小集 `gateway:read,gateway:execute`）。',
+        '可使用绑定该 agent 的凭据，也可使用兼容保留的未绑定 legacy 共享 key；两种模式都必须按 `SKILL.md` 显式传 `agentId`。新部署仍建议绑定该 agent，scope 取最小集 `gateway:read,gateway:execute`。',
         '',
         '## 3. 注册 MCP server',
         '',
@@ -533,7 +533,7 @@ function renderInstallMarkdown({ guidance, baseUrl }) {
         '  -d \'{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"smoke","version":"1.0"}}}\'',
         '```',
         '',
-        `返回的 \`instructions\` 里应出现 \`${guidance.agentId}\`；出现的是通用文案说明凭据没有绑定该 agent。`,
+        `绑定凭据的返回 \`instructions\` 应出现 \`${guidance.agentId}\`；未绑定凭据或 legacy 共享 key 可能返回通用文案，这是预期行为，后续调用必须显式携带 \`agentId: ${JSON.stringify(guidance.agentId)}\`。`,
         '',
         '## 出处',
         '',

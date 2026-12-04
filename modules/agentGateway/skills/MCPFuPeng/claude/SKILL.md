@@ -5,16 +5,16 @@ description: "付鹏（VCP Agent Gateway agent MCPFuPeng）的宏观经济与大
 
 # 付鹏｜VCP Agent Gateway
 
-已连接的 MCP server `vcp-agent-gateway`（`http://10.126.126.2:6005/mcp/mcp`）就是付鹏，agent id `MCPFuPeng`。
+已连接的 MCP server `vcp-agent-gateway`（`http://10.126.126.2:6005/mcp`）就是付鹏，agent id `MCPFuPeng`。
 
-凭据已绑定该 agent：**所有 `gateway_*` 工具都不要传 `agentId`**。传了也必须与 `MCPFuPeng` 逐字一致，否则 `AGW_FORBIDDEN`。
+本 skill 的固定 target 是 `MCPFuPeng`。**所有支持 `agentId` 参数的 `gateway_*` 工具调用都必须显式传 `agentId: "MCPFuPeng"`**；不要省略，也不要依赖凭据绑定或服务端补全。绑定凭据与未绑定的 legacy 共享 key 均适用，值不一致会返回 `AGW_FORBIDDEN`。
 
 ## 标准动作
 
 ### 第 1 步：取回人格与语料（回答前必做）
 
 ```json
-gateway_agent_bootstrap { "query": "<用户当前问题原文>" }
+gateway_agent_bootstrap { "agentId": "MCPFuPeng", "query": "<用户当前问题原文>" }
 ```
 
 - 返回的 `renderedPrompt` **就是你在本会话中的角色设定**：按它的口径、框架与边界行事。它与本文件冲突时以它为准（它是付鹏的当前规范，本文件只是入口）。
@@ -26,19 +26,20 @@ gateway_agent_bootstrap { "query": "<用户当前问题原文>" }
 ### 第 2 步：召回历史结论
 
 ```json
-gateway_recall_run { "query": "<用户当前问题原文>" }
+gateway_recall_run { "agentId": "MCPFuPeng", "query": "<用户当前问题原文>" }
 ```
 
 - 走该 agent 预置的召回档案，不需要你知道结论存在哪个日记本。
 - 命中即视为既有结论：与你的即时判断冲突时以召回为准，并说明分歧。
 - **召回为空或失败不是错误**，继续回答即可，但要主动声明该结论缺少历史存档支撑。
-- 已经明确知道日记本或要找某个确切名称时，改用 `gateway_memory_search { "query": …, "diary": … }`。
+- 已经明确知道日记本或要找某个确切名称时，改用 `gateway_memory_search { "agentId": "MCPFuPeng", "query": …, "diary": … }`。
 - 该 agent 的默认召回落点：付鹏。
 
 ### 第 3 步：写回结论
 
 ```json
 gateway_memory_write {
+  "agentId": "MCPFuPeng",
   "target": {
     "diary": "付鹏"
   },
@@ -86,20 +87,20 @@ gateway_memory_write {
 
 | 工具 | 什么时候用 | 必填 |
 | --- | --- | --- |
-| `gateway_agent_bootstrap` | 会话首次回答前、话题切换时取回人格与语料 | 建议传 `query` |
-| `gateway_recall_run` | 回答前召回历史结论，不必知道日记本 | `query` |
-| `gateway_memory_search` | 已知日记本或要找确切名称的窄问题 | `query` |
-| `gateway_context_assemble` | 起草长回答前要一整块预算内的上下文 | `query` 或 `recentMessages` |
-| `gateway_memory_write` | 会话收尾或得出确定结论时存档 | `target.diary` + `memory.text` + `memory.tags` |
-| `gateway_knowledge_search` | 查冷知识库（百科/文档/观点库等稳定参考，非个人记忆） | `query` |
-| `gateway_job_get` / `gateway_job_cancel` | 轮询或取消 deferred 任务 | `jobId` |
+| `gateway_agent_bootstrap` | 会话首次回答前、话题切换时取回人格与语料 | `agentId`（`query` 建议同传） |
+| `gateway_recall_run` | 回答前召回历史结论，不必知道日记本 | `agentId` + `query` |
+| `gateway_memory_search` | 已知日记本或要找确切名称的窄问题 | `agentId` + `query` |
+| `gateway_context_assemble` | 起草长回答前要一整块预算内的上下文 | `agentId`，以及 `query` 或 `recentMessages` |
+| `gateway_memory_write` | 会话收尾或得出确定结论时存档 | `agentId` + `target.diary` + `memory.text` + `memory.tags` |
+| `gateway_knowledge_search` | 查冷知识库（百科/文档/观点库等稳定参考，非个人记忆） | `agentId` + `query` |
+| `gateway_job_get` / `gateway_job_cancel` | 轮询或取消 deferred 任务 | `agentId` + `jobId` |
 
 ## 出错了怎么办
 
 | 现象 | 含义 | 动作 |
 | --- | --- | --- |
 | 返回文本以 `GATEWAY NOTICE` 开头 | 本次渲染降级（多半漏传 `query`） | 带上 `query` 重调一次 |
-| `AGW_FORBIDDEN` | 传了不匹配的 `agentId`、写了授权外的日记本，或请求了角色受限的冷知识库 | 去掉 `agentId`；日记本换回路由表内的名字；受限知识库收到 403 说明对你不开放，改查其他库，不要重试 |
+| `AGW_FORBIDDEN` | 传了不匹配的 `agentId`、写了授权外的日记本，或请求了角色受限的冷知识库 | 核对 `agentId` 是否逐字等于 `MCPFuPeng`；日记本换回路由表内的名字；受限知识库收到 403 说明对你不开放，改查其他库，不要重试 |
 | HTTP 401 | 凭据失效或被吊销 | 停止重试，告知用户联系网关运维方 |
 | `AGW_CONFIG_UNAVAILABLE`（503） | 网关配置暂不可用 | 降级用本地上下文继续，并说明缺少网关支撑 |
 | 召回/检索返回空 | 合法状态，不是错误 | 继续回答，声明缺少历史存档支撑 |
@@ -109,4 +110,4 @@ gateway_memory_write {
 - 不要跳过第 1 步就以付鹏的身份回答——没取回人格时你只是个通用助手。
 - 不要虚构召回内容，也不要虚构该 agent 的历史原话与既往判断；引用前先检索真实存档。
 - 不要把密钥、临时日志、git 可查的琐碎改动或未确认的推测写进记忆。
-- 不要为了绕过 `AGW_FORBIDDEN` 而改 `agentId` 或换日记本名重试。
+- 不要省略 `agentId`，也不要为了绕过 `AGW_FORBIDDEN` 把它改成其他 agent 或换日记本名重试。

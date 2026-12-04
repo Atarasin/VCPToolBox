@@ -132,6 +132,31 @@ test('SKILL.md is model-facing only: procedure and call shapes, no install or re
     assert.ok(!skillMd.includes('ln -s'), 'no install path instructions in SKILL.md');
 });
 
+test('SKILL.md always passes its fixed agentId for bound and legacy shared credentials', () => {
+    for (const format of SKILL_FORMATS) {
+        const artifact = generateSkillArtifact({
+            guidance: GUIDANCE_FIXTURE, format, baseUrl: 'https://gw.example.com'
+        });
+        assert.equal(artifact.ok, true, `${format} should generate`);
+        const skillMd = fileByPath(artifact, 'SKILL.md');
+
+        assert.ok(skillMd.includes('gateway_agent_bootstrap { "agentId": "Ariadne", "query": "<用户当前问题原文>" }'), `${format}: bootstrap carries agentId`);
+        assert.ok(skillMd.includes('gateway_recall_run { "agentId": "Ariadne", "query": "<用户当前问题原文>" }'), `${format}: recall carries agentId`);
+        assert.ok(skillMd.includes('gateway_memory_search { "agentId": "Ariadne", "query": …, "diary": … }'), `${format}: narrow search carries agentId`);
+        assert.ok(skillMd.includes('绑定凭据与未绑定的 legacy 共享 key 均适用'), `${format}: legacy shared key is explicitly supported`);
+        assert.ok(skillMd.includes('| `gateway_job_get` / `gateway_job_cancel` | 轮询或取消 deferred 任务 | `agentId` + `jobId` |'), `${format}: job calls require agentId`);
+
+        const writeMatch = skillMd.match(/gateway_memory_write (\{[\s\S]*?\n\})\n```/);
+        assert.ok(writeMatch, `${format}: write example remains a copyable JSON object`);
+        const writeArgs = JSON.parse(writeMatch[1]);
+        assert.equal(writeArgs.agentId, 'Ariadne', `${format}: memory write carries agentId`);
+        assert.equal(writeArgs.target.diary, 'Nova');
+
+        assert.ok(!skillMd.includes('都不要传 `agentId`'), `${format}: old omit-agentId rule is removed`);
+        assert.ok(!skillMd.includes('去掉 `agentId`'), `${format}: errors never advise removing agentId`);
+    }
+});
+
 test('INSTALL.md carries the human-facing setup that SKILL.md dropped', () => {
     const artifact = generateSkillArtifact({
         guidance: GUIDANCE_FIXTURE, format: 'claude', baseUrl: 'https://gw.example.com'
@@ -142,6 +167,8 @@ test('INSTALL.md carries the human-facing setup that SKILL.md dropped', () => {
     assert.ok(installMd.includes('AGENT_GATEWAY_TOKEN'), 'credential is referenced by env var only');
     assert.ok(installMd.includes('mcpServers'), 'registration snippets live here');
     assert.ok(installMd.includes('ln -s'), 'install path lives here');
+    assert.ok(installMd.includes('未绑定 legacy 共享 key'), 'legacy shared key remains a supported credential choice');
+    assert.ok(installMd.includes('后续调用必须显式携带 `agentId: "Ariadne"`'), 'generic initialize instructions do not imply an unusable connection');
     assert.equal(scanForSecrets(artifact.files).length, 0, 'still零 secret');
 });
 
@@ -211,6 +238,7 @@ test('a guidance bundle without a skill block still renders a usable skill', () 
     // agentId 允许空格，skill 目录名不允许；派生名统一 vcp-<slug>
     assert.ok(skillMd.includes('name: vcp-bare-agent'), 'derived skill name is slugified');
     assert.ok(skillMd.includes('gateway_agent_bootstrap'), 'fallback still leads with the persona step');
+    assert.ok(skillMd.includes('gateway_agent_bootstrap { "agentId": "Bare Agent", "query": "<用户当前问题原文>" }'), 'fallback also passes its explicit agentId');
     assert.ok(!/\n\n\n/.test(skillMd), 'empty guidance sections are omitted, not left blank');
 });
 
@@ -294,7 +322,7 @@ test('wildcard allowedDiary renders as an instantiation template row, never the 
         'hard rules carry the instantiation exception'
     );
     assert.ok(
-        skillMd.includes('去掉 `agentId`；日记本换回路由表内的名字（标注「动态」的行先按项目实例化再写）'),
+        skillMd.includes(`核对 \`agentId\` 是否逐字等于 \`${WILDCARD_GUIDANCE_FIXTURE.agentId}\`；日记本换回路由表内的名字（标注「动态」的行先按项目实例化再写）`),
         'AGW_FORBIDDEN row carries the instantiation exception'
     );
 });
@@ -319,7 +347,7 @@ test('a wildcard entry without a matching writeTarget falls back to a prefix-der
     assert.ok(!skillMd.includes('Nexus项目-*'), 'literal wildcard pattern never appears');
 });
 
-test('non-wildcard agents keep byte-identical routing, failure-semantics and hard-rules output', () => {
+test('non-wildcard agents keep routing and require their fixed agentId on errors', () => {
     const midasGuidance = {
         ...WILDCARD_GUIDANCE_FIXTURE,
         agentId: 'MCPMidas',
@@ -337,18 +365,18 @@ test('non-wildcard agents keep byte-identical routing, failure-semantics and har
         assert.ok(!skillMd.includes('（动态：按项目实例化）'), `${guidance.agentId}: no dynamic annotation`);
         assert.ok(!skillMd.includes('不视为换名重试'), `${guidance.agentId}: no instantiation footnote`);
         assert.ok(!skillMd.includes('- 例外：'), `${guidance.agentId}: no hard-rule exception line`);
-        // 原有文案逐字保留（逐字回归）
+        // 路由口径保持不变；错误处理必须核对固定 agentId，而不是删除该字段
         assert.ok(
             skillMd.includes('写入表外的日记本会被拒（`AGW_FORBIDDEN`）；需要新增日记本请找网关运维方改策略，不要在调用里换名字重试。'),
             `${guidance.agentId}: original routing footnote verbatim`
         );
         assert.ok(
-            skillMd.includes('| `AGW_FORBIDDEN` | 传了不匹配的 `agentId`、写了授权外的日记本，或请求了角色受限的冷知识库 | 去掉 `agentId`；日记本换回路由表内的名字；受限知识库收到 403 说明对你不开放，改查其他库，不要重试 |'),
-            `${guidance.agentId}: AGW_FORBIDDEN row verbatim (M4 含冷知识库口径)`
+            skillMd.includes(`| \`AGW_FORBIDDEN\` | 传了不匹配的 \`agentId\`、写了授权外的日记本，或请求了角色受限的冷知识库 | 核对 \`agentId\` 是否逐字等于 \`${guidance.agentId}\`；日记本换回路由表内的名字；受限知识库收到 403 说明对你不开放，改查其他库，不要重试 |`),
+            `${guidance.agentId}: AGW_FORBIDDEN row keeps the fixed agentId`
         );
         assert.ok(
-            skillMd.includes('- 不要为了绕过 `AGW_FORBIDDEN` 而改 `agentId` 或换日记本名重试。'),
-            `${guidance.agentId}: original hard rule verbatim`
+            skillMd.includes('- 不要省略 `agentId`，也不要为了绕过 `AGW_FORBIDDEN` 把它改成其他 agent 或换日记本名重试。'),
+            `${guidance.agentId}: hard rule forbids omitting or switching agentId`
         );
     }
 });
