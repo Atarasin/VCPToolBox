@@ -7,14 +7,14 @@
   "files": [
     {
       "path": "SKILL.md",
-      "bytes": 7455,
-      "sha256": "f09c44c93f5717e738801d8583ab494c4671eb8316f4fe79345edd16759f9136"
+      "bytes": 7425,
+      "sha256": "c7345a543c262fb49f77563503b64ea2b7c743502129bda877f06c59d4d2ef64"
     },
     {
       "path": "INSTALL.md",
       "bytes": 2578,
-      "sha256": "05223c28a615f34f2e1932827f193bd57fb3f6f92611dac0ddf388874e1eee82"
+      "sha256": "522c6293daf65fd6aaaaf5a9747235d05c59e1281bf093994177dbe3b09f3631"
     }
   ],
-  "contentHash": "sha256:d2112fb38297d8ad11b929bb439dbefd09d9c19103ffef1849e3d5d70b5a80bb"
+  "contentHash": "sha256:1d208c074d4c6f39832e61379867fb35c638051969373157f1d2769b361c88c1"
 }

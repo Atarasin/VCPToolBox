@@ -331,6 +331,12 @@ function isGatewayManagedTool(name) {
     return Object.values(MCP_GATEWAY_TOOL_NAMES).includes(name);
 }
 
+function getTrustedBoundAgentId(input = {}) {
+    return isTrustedCredentialContext(input?.authContext)
+        ? normalizeMcpString(input.authContext.boundAgentId, 256)
+        : '';
+}
+
 function buildManagedToolContextInput(input, args, { surface = 'in-process:tools/call', directAgentScoped = true } = {}) {
     const trusted = isTrustedCredentialContext(input.authContext);
     const explicitAgentId = normalizeMcpString(
@@ -338,25 +344,19 @@ function buildManagedToolContextInput(input, args, { surface = 'in-process:tools
     );
     let agentId = explicitAgentId;
     if (trusted) {
-        // §3.2/§5.4 决议树（2026-08 恢复）：绑定 credential 省略 agentId →
-        // 以绑定身份为 effective target；显式不一致 → 403（in-process 即
-        // canonical backend，绑定一致性在此强制）。未绑定省略保持既有必填
-        // 语义，由下游 ensureAgentId 受控报错；不做任何 default/env 兜底。
+        // 绑定 credential 始终以绑定身份为 effective target；显式 agentId
+        // （即使不同）只用于迁移 telemetry，不参与目标决议。未绑定省略保持
+        // 既有必填语义，由下游 ensureAgentId 受控报错；不做 default/env 兜底。
         const boundAgentId = normalizeMcpString(input.authContext.boundAgentId, 256);
         if (boundAgentId) {
-            if (!explicitAgentId) {
-                agentId = boundAgentId;
-                // 比例 telemetry 只统计直接 agent-scoped 操作（job 等间接
-                // 对象按 owner 决议，不计入显式 agentId 迁移比例）。
-                if (directAgentScoped) {
-                    defaultAgentTargetTelemetry.record({ surface, outcome: 'boundOmitted' });
-                }
-            } else if (explicitAgentId !== boundAgentId) {
-                throw createMcpError(MCP_ERROR_CODES.FORBIDDEN, 'target agent differs from bound agent', {
-                    field: 'agentId'
+            agentId = boundAgentId;
+            // 比例 telemetry 只统计直接 agent-scoped 操作（job 等间接
+            // 对象按 owner 决议，不计入显式 agentId 迁移比例）。
+            if (directAgentScoped) {
+                defaultAgentTargetTelemetry.record({
+                    surface,
+                    outcome: explicitAgentId ? 'explicit' : 'boundOmitted'
                 });
-            } else if (directAgentScoped) {
-                defaultAgentTargetTelemetry.record({ surface, outcome: 'explicit' });
             }
         }
     }
@@ -382,7 +382,10 @@ function buildMcpContexts(bundle, input = {}, defaultSource) {
     const requestInput = input.requestContext && typeof input.requestContext === 'object'
         ? input.requestContext
         : {};
-    const agentId = normalizeMcpString(input.agentId || requestInput.agentId);
+    // 只信任组装根注入的 credential context；直接 adapter 调用方不能用
+    // 普通 JSON authContext 伪造绑定身份。绑定后，显式 agentId 不参与任何
+    // managed/generic tool、resource 或 prompt 的 target 决议。
+    const agentId = getTrustedBoundAgentId(input) || normalizeMcpString(input.agentId || requestInput.agentId);
     const sessionId = normalizeMcpString(input.sessionId || requestInput.sessionId);
     const requestContext = normalizeRequestContext({
         ...requestInput,
@@ -429,6 +432,11 @@ function getSinglePublishedAgentId(agentDirectoryPort) {
 }
 
 function resolveDiscoveryAgentId(input, agentDirectoryPort) {
+    const boundAgentId = getTrustedBoundAgentId(input);
+    if (boundAgentId) {
+        return boundAgentId;
+    }
+
     const explicitAgentId = normalizeMcpString(input?.agentId || input?.requestContext?.agentId);
     if (explicitAgentId) {
         return explicitAgentId;
@@ -443,7 +451,8 @@ function resolveDiscoveryAgentId(input, agentDirectoryPort) {
 }
 
 function applyDiscoveryAgentId(input, agentId) {
-    const normalizedAgentId = normalizeMcpString(agentId);
+    const boundAgentId = getTrustedBoundAgentId(input);
+    const normalizedAgentId = boundAgentId || normalizeMcpString(agentId);
     if (!normalizedAgentId) {
         return input;
     }
@@ -451,7 +460,7 @@ function applyDiscoveryAgentId(input, agentId) {
     const nextRequestContext = input?.requestContext && typeof input.requestContext === 'object'
         ? {
             ...input.requestContext,
-            agentId: input.requestContext.agentId || normalizedAgentId
+            agentId: boundAgentId || input.requestContext.agentId || normalizedAgentId
         }
         : {
             agentId: normalizedAgentId
@@ -459,7 +468,7 @@ function applyDiscoveryAgentId(input, agentId) {
 
     return {
         ...(input && typeof input === 'object' ? input : {}),
-        agentId: normalizeMcpString(input?.agentId) || normalizedAgentId,
+        agentId: boundAgentId || normalizeMcpString(input?.agentId) || normalizedAgentId,
         requestContext: nextRequestContext
     };
 }
@@ -521,6 +530,9 @@ async function executeGatewayManagedOperation({
 
     const body = {
         ...args,
+        // args 可能含显式他 agent；绑定后的 effective target 必须同时覆盖
+        // 顶层业务字段和 requestContext，不能只修审计/遥测上下文。
+        ...(requestContext.agentId ? { agentId: requestContext.agentId } : {}),
         authContext,
         requestContext,
         options: {
@@ -683,7 +695,7 @@ async function executeGatewayManagedTool(bundle, name, args, input = {}) {
     }
     const validationErrors = validateGatewayToolArguments(name, {
         ...args,
-        agentId: args.agentId || input.agentId || input.requestContext?.agentId
+        agentId: getTrustedBoundAgentId(input) || args.agentId || input.agentId || input.requestContext?.agentId
     });
     if (validationErrors.length && name === MCP_GATEWAY_TOOL_NAMES.RECALL_RUN) {
         const field = validationErrors[0].params?.missingProperty || validationErrors[0].path.slice(1) || 'arguments';
@@ -764,7 +776,9 @@ function createMcpAdapter(pluginManager, options = {}) {
         },
 
         async listPrompts(input = {}) {
-            const { requestContext } = buildMcpContexts(bundle, input, 'mcp-prompts-list');
+            const discoveryAgentId = await resolveDiscoveryAgentId(input, bundle.agentDirectoryPort);
+            const scopedInput = applyDiscoveryAgentId(input, discoveryAgentId);
+            const { requestContext } = buildMcpContexts(bundle, scopedInput, 'mcp-prompts-list');
 
             return {
                 prompts: gatewayManagedPrompts,

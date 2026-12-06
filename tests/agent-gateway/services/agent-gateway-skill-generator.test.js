@@ -132,7 +132,7 @@ test('SKILL.md is model-facing only: procedure and call shapes, no install or re
     assert.ok(!skillMd.includes('ln -s'), 'no install path instructions in SKILL.md');
 });
 
-test('SKILL.md always passes its fixed agentId for bound and legacy shared credentials', () => {
+test('SKILL.md keeps fixed agentId for legacy keys and documents bound-credential precedence', () => {
     for (const format of SKILL_FORMATS) {
         const artifact = generateSkillArtifact({
             guidance: GUIDANCE_FIXTURE, format, baseUrl: 'https://gw.example.com'
@@ -143,7 +143,8 @@ test('SKILL.md always passes its fixed agentId for bound and legacy shared crede
         assert.ok(skillMd.includes('gateway_agent_bootstrap { "agentId": "Ariadne", "query": "<用户当前问题原文>" }'), `${format}: bootstrap carries agentId`);
         assert.ok(skillMd.includes('gateway_recall_run { "agentId": "Ariadne", "query": "<用户当前问题原文>" }'), `${format}: recall carries agentId`);
         assert.ok(skillMd.includes('gateway_memory_search { "agentId": "Ariadne", "query": …, "diary": … }'), `${format}: narrow search carries agentId`);
-        assert.ok(skillMd.includes('绑定凭据与未绑定的 legacy 共享 key 均适用'), `${format}: legacy shared key is explicitly supported`);
+        assert.ok(skillMd.includes('绑定凭据会忽略该参数并始终使用绑定 agent'), `${format}: bound credential precedence is explicit`);
+        assert.ok(skillMd.includes('未绑定的 legacy 共享 key 则按该参数选择目标'), `${format}: legacy shared key still selects the explicit target`);
         assert.ok(skillMd.includes('| `gateway_job_get` / `gateway_job_cancel` | 轮询或取消 deferred 任务 | `agentId` + `jobId` |'), `${format}: job calls require agentId`);
 
         const writeMatch = skillMd.match(/gateway_memory_write (\{[\s\S]*?\n\})\n```/);
@@ -322,8 +323,8 @@ test('wildcard allowedDiary renders as an instantiation template row, never the 
         'hard rules carry the instantiation exception'
     );
     assert.ok(
-        skillMd.includes(`核对 \`agentId\` 是否逐字等于 \`${WILDCARD_GUIDANCE_FIXTURE.agentId}\`；日记本换回路由表内的名字（标注「动态」的行先按项目实例化再写）`),
-        'AGW_FORBIDDEN row carries the instantiation exception'
+        skillMd.includes('日记本换回路由表内的名字（标注「动态」的行先按项目实例化再写）'),
+        'AGW_FORBIDDEN row keeps the instantiation exception without blaming agentId'
     );
 });
 
@@ -347,7 +348,7 @@ test('a wildcard entry without a matching writeTarget falls back to a prefix-der
     assert.ok(!skillMd.includes('Nexus项目-*'), 'literal wildcard pattern never appears');
 });
 
-test('non-wildcard agents keep routing and require their fixed agentId on errors', () => {
+test('non-wildcard agents keep routing and diary-focused forbidden guidance', () => {
     const midasGuidance = {
         ...WILDCARD_GUIDANCE_FIXTURE,
         agentId: 'MCPMidas',
@@ -365,14 +366,14 @@ test('non-wildcard agents keep routing and require their fixed agentId on errors
         assert.ok(!skillMd.includes('（动态：按项目实例化）'), `${guidance.agentId}: no dynamic annotation`);
         assert.ok(!skillMd.includes('不视为换名重试'), `${guidance.agentId}: no instantiation footnote`);
         assert.ok(!skillMd.includes('- 例外：'), `${guidance.agentId}: no hard-rule exception line`);
-        // 路由口径保持不变；错误处理必须核对固定 agentId，而不是删除该字段
+        // 路由口径保持不变；绑定凭据忽略 agentId，因此授权错误只引导检查日记与知识库。
         assert.ok(
             skillMd.includes('写入表外的日记本会被拒（`AGW_FORBIDDEN`）；需要新增日记本请找网关运维方改策略，不要在调用里换名字重试。'),
             `${guidance.agentId}: original routing footnote verbatim`
         );
         assert.ok(
-            skillMd.includes(`| \`AGW_FORBIDDEN\` | 传了不匹配的 \`agentId\`、写了授权外的日记本，或请求了角色受限的冷知识库 | 核对 \`agentId\` 是否逐字等于 \`${guidance.agentId}\`；日记本换回路由表内的名字；受限知识库收到 403 说明对你不开放，改查其他库，不要重试 |`),
-            `${guidance.agentId}: AGW_FORBIDDEN row keeps the fixed agentId`
+            skillMd.includes('| `AGW_FORBIDDEN` | 写了授权外的日记本，或请求了角色受限的冷知识库 | 日记本换回路由表内的名字；受限知识库收到 403 说明对你不开放，改查其他库，不要重试 |'),
+            `${guidance.agentId}: AGW_FORBIDDEN row no longer blames an ignored agentId`
         );
         assert.ok(
             skillMd.includes('- 不要省略 `agentId`，也不要为了绕过 `AGW_FORBIDDEN` 把它改成其他 agent 或换日记本名重试。'),

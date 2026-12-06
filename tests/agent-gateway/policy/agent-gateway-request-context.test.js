@@ -86,9 +86,17 @@ test('bound credential: omitted / same / different target agent', async () => {
     const different = await builder.buildGatewayRequestContext({
         headers: headersFor('token-bound'), targetCandidates: { body: 'Nexus' }
     });
-    assert.equal(different.ok, false);
-    assert.equal(different.code, AGW_ERROR_CODES.FORBIDDEN);
-    assert.equal(different.httpStatus, 403);
+    assert.equal(different.ok, true);
+    assert.equal(different.effectiveAgentId, 'MCPMidas');
+    assert.equal(different.targetAgentId, 'MCPMidas');
+
+    const conflicting = await builder.buildGatewayRequestContext({
+        headers: headersFor('token-bound'),
+        targetCandidates: { path: 'Nexus', query: 'OtherAgent', body: 'MCPMidas' }
+    });
+    assert.equal(conflicting.ok, true);
+    assert.equal(conflicting.effectiveAgentId, 'MCPMidas');
+    assert.equal(conflicting.targetAgentId, 'MCPMidas');
 });
 
 test('unbound credential: missing target 400, out-of-scope 403, in-scope resolves', async () => {

@@ -420,7 +420,7 @@ test('MCP adapter lists policy-filtered tools from the shared capability service
     assert.equal(bootstrapTool.annotations.gatewayManaged, true);
     assert.equal(
         bootstrapTool.inputSchema.properties.agentId.description,
-        'Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent.'
+        'Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored.'
     );
     assert.equal(bootstrapTool.inputSchema.required, undefined);
     assert.ok(memorySearchTool && memorySearchTool.inputSchema);
@@ -437,7 +437,7 @@ test('MCP adapter lists policy-filtered tools from the shared capability service
     assert.ok(memoryWriteTool && memoryWriteTool.inputSchema);
     assert.equal(
         memoryWriteTool.inputSchema.properties.agentId.description,
-        'Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent.'
+        'Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored.'
     );
     assert.deepEqual(memoryWriteTool.inputSchema.required, ['target', 'memory']);
 });

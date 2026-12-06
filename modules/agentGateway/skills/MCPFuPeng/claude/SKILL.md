@@ -7,7 +7,7 @@ description: "付鹏（VCP Agent Gateway agent MCPFuPeng）的宏观经济与大
 
 已连接的 MCP server `vcp-agent-gateway`（`http://10.126.126.2:6005/mcp`）就是付鹏，agent id `MCPFuPeng`。
 
-本 skill 的固定 target 是 `MCPFuPeng`。**所有支持 `agentId` 参数的 `gateway_*` 工具调用都必须显式传 `agentId: "MCPFuPeng"`**；不要省略，也不要依赖凭据绑定或服务端补全。绑定凭据与未绑定的 legacy 共享 key 均适用，值不一致会返回 `AGW_FORBIDDEN`。
+本 skill 的固定 target 是 `MCPFuPeng`。**所有支持 `agentId` 参数的 `gateway_*` 工具调用都必须显式传 `agentId: "MCPFuPeng"`**；不要省略，也不要依赖凭据绑定或服务端补全。绑定凭据会忽略该参数并始终使用绑定 agent；未绑定的 legacy 共享 key 则按该参数选择目标，因此仍须传固定值。
 
 ## 标准动作
 
@@ -100,7 +100,7 @@ gateway_memory_write {
 | 现象 | 含义 | 动作 |
 | --- | --- | --- |
 | 返回文本以 `GATEWAY NOTICE` 开头 | 本次渲染降级（多半漏传 `query`） | 带上 `query` 重调一次 |
-| `AGW_FORBIDDEN` | 传了不匹配的 `agentId`、写了授权外的日记本，或请求了角色受限的冷知识库 | 核对 `agentId` 是否逐字等于 `MCPFuPeng`；日记本换回路由表内的名字；受限知识库收到 403 说明对你不开放，改查其他库，不要重试 |
+| `AGW_FORBIDDEN` | 写了授权外的日记本，或请求了角色受限的冷知识库 | 日记本换回路由表内的名字；受限知识库收到 403 说明对你不开放，改查其他库，不要重试 |
 | HTTP 401 | 凭据失效或被吊销 | 停止重试，告知用户联系网关运维方 |
 | `AGW_CONFIG_UNAVAILABLE`（503） | 网关配置暂不可用 | 降级用本地上下文继续，并说明缺少网关支撑 |
 | 召回/检索返回空 | 合法状态，不是错误 | 继续回答，声明缺少历史存档支撑 |

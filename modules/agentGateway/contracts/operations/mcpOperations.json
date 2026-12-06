@@ -8,7 +8,7 @@
       "properties": {
         "agentId": {
           "type": "string",
-          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
         },
         "variables": {
           "type": "object",
@@ -71,7 +71,7 @@
         "arguments": [
           {
             "name": "agentId",
-            "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent.",
+            "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored.",
             "required": false
           },
           {
@@ -117,7 +117,7 @@
       "properties": {
         "agentId": {
           "type": "string",
-          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
         },
         "variables": {
           "type": "object",
@@ -183,7 +183,7 @@
           "properties": {
             "agentId": {
               "type": "string",
-              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
             },
             "variables": {
               "type": "object",
@@ -236,7 +236,7 @@
       "properties": {
         "agentId": {
           "type": "string",
-          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
         },
         "jobId": {
           "type": "string",
@@ -277,7 +277,7 @@
           "properties": {
             "agentId": {
               "type": "string",
-              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
             },
             "jobId": {
               "type": "string",
@@ -303,7 +303,7 @@
       "properties": {
         "agentId": {
           "type": "string",
-          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
         },
         "jobId": {
           "type": "string",
@@ -344,7 +344,7 @@
           "properties": {
             "agentId": {
               "type": "string",
-              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
             },
             "jobId": {
               "type": "string",
@@ -370,7 +370,7 @@
       "properties": {
         "agentId": {
           "type": "string",
-          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
         },
         "query": {
           "type": "string",
@@ -461,7 +461,7 @@
           "properties": {
             "agentId": {
               "type": "string",
-              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
             },
             "query": {
               "type": "string",
@@ -534,7 +534,7 @@
       "properties": {
         "agentId": {
           "type": "string",
-          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
         },
         "query": {
           "type": "string",
@@ -634,7 +634,7 @@
           "properties": {
             "agentId": {
               "type": "string",
-              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
             },
             "query": {
               "type": "string",
@@ -723,7 +723,7 @@
       "properties": {
         "agentId": {
           "type": "string",
-          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
         },
         "target": {
           "type": "object",
@@ -810,7 +810,7 @@
           "properties": {
             "agentId": {
               "type": "string",
-              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
             },
             "target": {
               "type": "object",
@@ -882,7 +882,7 @@
       "properties": {
         "agentId": {
           "type": "string",
-          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
         },
         "query": {
           "type": "string",
@@ -927,7 +927,7 @@
           "properties": {
             "agentId": {
               "type": "string",
-              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
             },
             "query": {
               "type": "string",
@@ -957,7 +957,7 @@
       "properties": {
         "agentId": {
           "type": "string",
-          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. An explicit value must match the bound agent."
+          "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
         },
         "query": {
           "type": "string",
@@ -1024,7 +1024,7 @@
           "properties": {
             "agentId": {
               "type": "string",
-              "description": "Target agent identifier. Optional when the presented credential is bound to an agent; an explicit value must match the bound agent."
+              "description": "Target agent identifier. Optional when the presented credential is bound to an agent (the bound agent becomes the target); required otherwise. For a bound credential, any explicit value is ignored."
             },
             "query": {
               "type": "string",

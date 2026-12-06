@@ -4,6 +4,15 @@
 
 以下条目按版本保留历史决策；与当前正文冲突时，以 v6 正文和 v6 摘要为准。
 
+### v6.4（绑定 credential 的 target 完全由服务端决定）
+
+2026-12-06。绑定 credential 下，客户端传入的 `agentId`、REST path/query/body candidate 与 resource URI agent 均不再参与 target 决议或一致性校验；服务端始终以 `boundAgentId` 执行。未绑定 credential 的显式 target、多来源冲突校验、`allowedAgents` / `admin` 授权规则不变。
+
+- **动机**：绑定 credential 本身已经确定唯一身份，冗余参数既不能扩大权限，也不应因同值校验或多来源冲突破坏重试与兼容性。生成 skill 继续统一传固定 `agentId`，因此绑定凭据和全权限 legacy 共享 key 都能使用同一份调用模板；legacy key 仍按显式值选择目标，错传仍可能操作错误 agent。
+- **执行面**：Native REST 的 `buildGatewayRequestContext()` 在 bound 分支直接以 `boundAgentId` 建立 target/effectiveAgentId；in-process 与 backend-proxy MCP 的直接工具、prompt/resource discovery 同步覆盖客户端值。绑定连接的 discovery 不再因传入其他 agent 而返回空集合。
+- **契约面**：8 个 MCP 操作的 `agentId` 描述统一为“绑定时可省略且显式值忽略，否则必填”，重生成 MCP descriptors、OpenAPI JSON/YAML 与 MCPMidas/MCPFuPeng 预生成 skill。skill 故障排查不再把 `AGW_FORBIDDEN` 归因于 agentId 不一致。
+- **测试面**：覆盖 Native 多来源冲突被忽略、两个 MCP executor 的跨 agent 参数覆盖、bound discovery、HTTP/WS/Native 端到端以及 unbound/admin 原行为不变。v6.2 中“显式不一致仍 AGW_FORBIDDEN”只作为当时历史保留，现行行为以本节与正文为准。
+
 ### v6.3（人格入口修正与 skill 重写）
 
 2026-08-04。起因是实测「`gateway_recall_run` 有概率被调用，`gateway_agent_render` 基本不会被调用」——宿主拿到了记忆层，拿不到 agent 的自我认知与思考方式。

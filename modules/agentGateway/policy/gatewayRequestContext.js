@@ -221,7 +221,11 @@ function createGatewayRequestContextBuilder({
         const scopes = Array.isArray(record.scopes) ? record.scopes : [];
         const isAdmin = scopes.includes('admin');
 
-        const targetResolution = resolveTargetCandidates(targetCandidates);
+        // 绑定 credential 的 target 完全由凭据决定；客户端传入的 agentId（包括
+        // path/query/body 等来源之间的冲突）一律忽略，不参与目标决议。
+        const targetResolution = boundAgentId
+            ? { ok: true, target: boundAgentId }
+            : resolveTargetCandidates(targetCandidates);
         if (!targetResolution.ok) {
             return failure(AGW_ERROR_CODES.INVALID_REQUEST, 'conflicting target agent candidates', {
                 httpStatus: 400,
@@ -233,11 +237,7 @@ function createGatewayRequestContextBuilder({
         let effectiveAgentId = null;
         if (boundAgentId) {
             // 绑定 credential：决议树无 admin 分支（admin 仅 unbound，配置层已强制）
-            if (!targetAgentId || targetAgentId === boundAgentId) {
-                effectiveAgentId = boundAgentId;
-            } else {
-                return failure(AGW_ERROR_CODES.FORBIDDEN, 'target agent differs from bound agent', { httpStatus: 403 });
-            }
+            effectiveAgentId = boundAgentId;
         } else {
             if (!targetAgentId) {
                 if (requiresAgent) {

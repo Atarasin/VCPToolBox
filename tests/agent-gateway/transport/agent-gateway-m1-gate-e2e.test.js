@@ -105,7 +105,7 @@ async function callNative(baseUrl, token, agentId) {
     return { status: response.status, body: await response.json().catch(() => null) };
 }
 
-test('Native REST: bound credentials cannot reach each other\'s agent; audit subjects stay distinct', async (t) => {
+test('Native REST: bound credentials ignore cross-agent targets; audit subjects stay distinct', async (t) => {
     await setupCredentialFiles(t);
     const auditEvents = [];
     const backend = await createNativeBackend(t, auditEvents);
@@ -117,11 +117,11 @@ test('Native REST: bound credentials cannot reach each other\'s agent; audit sub
     const nexusOwn = await callNative(backend.baseUrl, TOKEN_NEXUS, 'Nexus');
     assert.ok(![401, 403].includes(nexusOwn.status), `expected non-auth failure, got ${nexusOwn.status}`);
 
-    // 跨 agent：403，不折叠
+    // 跨 agent 参数被忽略，请求仍落在各自绑定的 agent 上，不产生鉴权拒绝
     const ariadneCross = await callNative(backend.baseUrl, TOKEN_ARIADNE, 'Nexus');
-    assert.equal(ariadneCross.status, 403);
+    assert.ok(![401, 403].includes(ariadneCross.status), `expected non-auth failure, got ${ariadneCross.status}`);
     const nexusCross = await callNative(backend.baseUrl, TOKEN_NEXUS, 'Ariadne');
-    assert.equal(nexusCross.status, 403);
+    assert.ok(![401, 403].includes(nexusCross.status), `expected non-auth failure, got ${nexusCross.status}`);
 
     // 无效 token：401
     const unknownToken = await callNative(backend.baseUrl, 'token-unknown-x', 'Ariadne');
@@ -219,13 +219,13 @@ test('HTTP MCP transport end-to-end: per-credential passthrough isolates agents'
     const ownError = ariadneOwn.body?.result?.error?.code || ariadneOwn.body?.error?.data?.code || '';
     assert.ok(!['MCP_FORBIDDEN', 'MCP_UNAUTHORIZED'].includes(ownError), `own-agent call must not be rejected, got ${ownError}`);
 
-    // Ariadne credential 访问 Nexus：backend 决议 403 → MCP_FORBIDDEN
+    // Ariadne credential 显式传 Nexus：参数被忽略，仍按绑定身份调用
     const ariadneCross = await mcpCall(TOKEN_ARIADNE, ariadneSession, {
         jsonrpc: '2.0', id: 'cross', method: 'tools/call',
         params: { name: 'gateway_recall_run', arguments: { agentId: 'Nexus', query: 'gate' } }
     });
     const crossError = ariadneCross.body?.result?.error?.code || ariadneCross.body?.error?.data?.code || '';
-    assert.equal(crossError, 'MCP_FORBIDDEN', JSON.stringify(ariadneCross.body));
+    assert.ok(!['MCP_FORBIDDEN', 'MCP_UNAUTHORIZED'].includes(crossError), `cross-agent parameter must be ignored, got ${crossError}`);
 
     // session 不能跨 credential 重用
     const stolenSession = await mcpCall(TOKEN_NEXUS, ariadneSession, {
@@ -243,7 +243,7 @@ test('HTTP MCP transport end-to-end: per-credential passthrough isolates agents'
     assert.ok(nexusSession && nexusSession !== ariadneSession);
 });
 
-test('WS MCP transport end-to-end: bound credential isolation over websocket', async (t) => {
+test('WS MCP transport end-to-end: bound credential ignores cross-agent target', async (t) => {
     await setupCredentialFiles(t);
     const auditEvents = [];
     const backend = await createNativeBackend(t, auditEvents);
@@ -296,7 +296,7 @@ test('WS MCP transport end-to-end: bound credential isolation over websocket', a
     }));
     const crossResult = await waitForMessage(ariadneClient);
     const wsCrossError = crossResult.result?.error?.code || crossResult.error?.data?.code || '';
-    assert.equal(wsCrossError, 'MCP_FORBIDDEN', JSON.stringify(crossResult));
+    assert.ok(!['MCP_FORBIDDEN', 'MCP_UNAUTHORIZED'].includes(wsCrossError), `cross-agent parameter must be ignored, got ${wsCrossError}`);
 
     // 无效 token 的握手直接被拒
     await assert.rejects(connect('bad-token'));

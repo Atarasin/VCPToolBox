@@ -9,6 +9,7 @@ const {
     buildDiaryDefaultsMissingMessage,
     buildDiaryForbiddenMessage
 } = require('../../policy/diaryAccessError');
+const { isTrustedCredentialContext } = require('../../policy/trustedCredentialContext');
 const { MCP_GATEWAY_TOOL_NAMES } = require('./descriptors');
 const { normalizeMcpString } = require('./resultShapes');
 
@@ -59,7 +60,11 @@ function applyDiaryPolicyGate({ toolName, payload = {}, input = {} } = {}) {
         return unchanged;
     }
 
+    const boundAgentId = isTrustedCredentialContext(input.authContext)
+        ? normalizeMcpString(input.authContext.boundAgentId, 256)
+        : '';
     const agentId = normalizeMcpString(
+        boundAgentId ||
         input.agentId ||
         payload.agentId ||
         payload.target?.agentId ||

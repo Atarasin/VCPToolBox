@@ -50,7 +50,7 @@ dailynote/付鹏市场判断/     判断存档与复盘
 
 `Agent/quant/FuPeng-MCP.txt` 的骨架（顺序有讲究）：
 
-1. **首要原则 + 规范获取优先级**：告诉宿主在新会话首次实质响应前、话题切换时，调工具 `gateway_agent_bootstrap` 并把用户当前问题原文放进 `query` 同步规范——Gateway 会按该 query 从冷知识库检索相关片段注入返回的提示词，不传就检索不到（详见 [03](03-transport-surfaces.md) §5.6–§5.7）。**不要写 `prompts/get` + `gateway_agent_render`**：那是 prompt 面，多数宿主只把它暴露成用户手打的斜杠命令，模型无法主动调用。绑定凭据下无需传 `agentId`（§5.4：以绑定身份为 target）；显式传 `MCPFuPeng` 也可，与绑定一致即接受。
+1. **首要原则 + 规范获取优先级**：告诉宿主在新会话首次实质响应前、话题切换时，调工具 `gateway_agent_bootstrap` 并把用户当前问题原文放进 `query` 同步规范——Gateway 会按该 query 从冷知识库检索相关片段注入返回的提示词，不传就检索不到（详见 [03](03-transport-surfaces.md) §5.6–§5.7）。**不要写 `prompts/get` + `gateway_agent_render`**：那是 prompt 面，多数宿主只把它暴露成用户手打的斜杠命令，模型无法主动调用。绑定凭据下无需传 `agentId`（§5.4：以绑定身份为 target）；显式传入也会被忽略。生成模板仍传固定 `MCPFuPeng`，用于兼容未绑定的 legacy 共享 key。
 2. **记忆与语料占位符**：`[[付鹏观点库知识库:6::Rerank]]`、`[[付鹏日记本::Time::TagMemo+]]`、`[[付鹏市场判断日记本::Time::TagMemo+]]`。渲染时由 RAGDiaryPlugin 填充。
 3. **Memory 语义**：写哪个 diary、什么该写什么不该写。与 `mcp_agent_memory_policy.json` 的 `allowedDiaries` 必须一致。
 4. **角色主体**：人设、工作流、表达规则、诚实边界。
@@ -166,7 +166,7 @@ SID=$(grep -i "mcp-session" /tmp/h.txt | awk '{print $2}' | tr -d '\r')
 | 1 | 绑定身份被识别 | `initialize` 返回的 `instructions` | 含 `as agent "MCPFuPeng" (付鹏)` 与 per-agent workflow |
 | 2 | 语料检索生效 | `tools/call` `gateway_agent_bootstrap`，`query` 传当前问题（当时走的是 `prompts/get` + `arguments.messages`） | 命中 6 条章节片段，最高相关性 70.3% |
 | 3 | 召回档案生效 | `tools/call` `gateway_recall_run` | `profileName: FuPeng-default` |
-| 4 | 跨 agent 被拒 | 同 token 渲染 `FuPeng` / `MCPMidas` | `AGW_FORBIDDEN` |
+| 4 | 绑定 target 不受参数影响 | 同 token 渲染 `MCPFuPeng`，显式传 `agentId: MCPMidas` | 成功，实际 target 仍为 `MCPFuPeng` |
 | 5 | 伪造 token 被拒 | `Authorization: Bearer bad` | 401 |
 | 6 | 存量 legacy key 无回归 | legacy key 走 native REST / `/mcp` / skill 导出 | 全部 200 |
 
@@ -187,7 +187,7 @@ MCP 端点：http://<host>:6005/mcp     （Streamable HTTP；WebSocket 同端点
 Agent：   MCPFuPeng
 ```
 
-`agentId` 在绑定凭据下可以省略——省略即以绑定身份为 target（§5.4：2026-08-03 起恢复绑定补全）；显式传也只有与绑定身份一致才被接受，不一致是 `AGW_FORBIDDEN`。对外宿主直接省掉即可。
+`agentId` 在绑定凭据下可以省略；显式传入也会被忽略，始终以绑定身份为 target。生成 skill 仍统一传固定 `agentId`，以兼容 unbound legacy 共享 key，同时避免绑定凭据下产生任何 target 歧义。
 
 **不拉 skill 也能工作**——告知链路有三层，前两层是协议自带、服务端按绑定 agent 逐请求渲染的：
 
@@ -245,7 +245,7 @@ Agent：   MCPFuPeng
 [ ] config/agent_guidance.json           displayName / memoryDefaults /（可选）workflow 覆盖 /（可选）skill 触发面
 [ ] data/agent_gateway/                  pepper keyring（手工建）+ 绑定凭据（CLI 铸造）
 [ ] config.env                           两个 CREDENTIALS 路径变量 → 重启
-[ ] 六项验证                              见 §四表格，含跨 agent 403 与 legacy key 回归
+[ ] 六项验证                              见 §四表格，含绑定 target 固定与 legacy key 回归
 ```
 
 配置类改动（`agent_map.json`、三份 config、`knowledge/`、`dailynote/`）全部热加载；只有 `config.env` 的凭据路径需要重启。

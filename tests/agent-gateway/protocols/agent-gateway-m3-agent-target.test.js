@@ -19,8 +19,8 @@ const { createPluginManager } = require('../helpers/agent-gateway-test-helpers')
 
 /**
  * MCP agent target 门禁（2026-08 恢复绑定补全语义）：
- * 绑定 credential 省略 agentId → 以绑定身份为 target / 显式同 agent 成功 /
- * 显式他 agent 403 / 未绑定缺少 agentId 一律受控失败 /
+ * 绑定 credential 省略或显式提供 agentId → 始终以绑定身份为 target /
+ * 未绑定缺少 agentId 一律受控失败 /
  * job 工具保持 jobId 必填、agentId 可由绑定身份补全（不计入遥测）。
  */
 
@@ -75,10 +75,11 @@ test('MCP gate: bound credential may omit agentId on gateway_recall_run (in-proc
     });
     assert.equal(result.isError, false);
     assert.equal(calls.length, 1);
+    assert.equal(calls[0].agentId, 'Ariadne');
     assert.equal(calls[0].requestContext.agentId, 'Ariadne');
 });
 
-test('M3 gate: bound credential with explicit same agent succeeds; other agent is 403 (in-process)', async () => {
+test('M3 gate: bound credential ignores explicit same or other agent (in-process)', async () => {
     const { pluginManager, bundle, calls } = createRecallCapturePluginManager();
     const adapter = createMcpAdapter(pluginManager, { gatewayServiceBundle: bundle });
 
@@ -90,21 +91,54 @@ test('M3 gate: bound credential with explicit same agent succeeds; other agent i
         requestContext: { requestId: 'req-m3-explicit-same' }
     });
     assert.equal(same.isError, false);
+    assert.equal(calls[calls.length - 1].agentId, 'Ariadne');
     assert.equal(calls[calls.length - 1].requestContext.agentId, 'Ariadne');
 
-    await assert.rejects(
-        () => adapter.callTool({
-            name: 'gateway_recall_run',
-            arguments: { agentId: 'Nexus', query: 'explicit other' },
-            authContext: boundContext('Ariadne'),
-            sessionId: 'sess-m3-explicit-other',
-            requestContext: { requestId: 'req-m3-explicit-other' }
-        }),
-        (error) => {
-            assert.equal(error.code, 'MCP_FORBIDDEN');
-            return true;
+    const other = await adapter.callTool({
+        name: 'gateway_recall_run',
+        arguments: { agentId: 'Nexus', query: 'explicit other' },
+        authContext: boundContext('Ariadne'),
+        sessionId: 'sess-m3-explicit-other',
+        requestContext: { requestId: 'req-m3-explicit-other' }
+    });
+    assert.equal(other.isError, false);
+    assert.equal(calls[calls.length - 1].agentId, 'Ariadne');
+    assert.equal(calls[calls.length - 1].requestContext.agentId, 'Ariadne');
+
+    // 无效显式值同样被忽略，不应在参数 schema 校验阶段影响绑定身份。
+    const invalidOther = await adapter.callTool({
+        name: 'gateway_recall_run',
+        arguments: { agentId: 123, query: 'invalid explicit other' },
+        authContext: boundContext('Ariadne'),
+        sessionId: 'sess-m3-invalid-other',
+        requestContext: { requestId: 'req-m3-invalid-other' }
+    });
+    assert.equal(invalidOther.isError, false);
+    assert.equal(calls[calls.length - 1].agentId, 'Ariadne');
+});
+
+test('MCP gate: generic in-process tools also receive the bound effective requestContext', async () => {
+    const { pluginManager, bundle } = createRecallCapturePluginManager();
+    const calls = [];
+    bundle.toolRuntimeService = {
+        async invokeTool(input) {
+            calls.push(input);
+            return { success: true, status: 'completed', data: { ok: true } };
         }
-    );
+    };
+    const adapter = createMcpAdapter(pluginManager, { gatewayServiceBundle: bundle });
+
+    const result = await adapter.callTool({
+        name: 'ExampleTool',
+        arguments: { agentId: 'Nexus', value: 'payload-owned field remains untouched' },
+        authContext: boundContext('Ariadne'),
+        sessionId: 'sess-m3-generic-bound',
+        requestContext: { requestId: 'req-m3-generic-bound' }
+    });
+    assert.equal(result.isError, false);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].body.requestContext.agentId, 'Ariadne');
+    assert.equal(calls[0].body.args.agentId, 'Nexus');
 });
 
 test('MCP gate: unbound omission keeps the controlled agentId-required failure (in-process)', async () => {
@@ -179,9 +213,31 @@ test('MCP gate: backend-proxy bound credential may omit agentId on bootstrap/rec
     });
     assert.equal(recall.isError, false);
 
-    assert.equal(requests.length, 2);
+    const explicitOther = await adapter.callTool({
+        name: 'gateway_recall_run',
+        arguments: { agentId: 'Nexus', query: 'proxy explicit other' },
+        authContext,
+        requestContext: { requestId: 'req-proxy-m3-recall-other' }
+    });
+    assert.equal(explicitOther.isError, false);
+
+    const invalidOther = await adapter.callTool({
+        name: 'gateway_recall_run',
+        arguments: { agentId: 123, query: 'proxy invalid explicit other' },
+        authContext,
+        requestContext: { requestId: 'req-proxy-m3-recall-invalid' }
+    });
+    assert.equal(invalidOther.isError, false);
+
+    assert.equal(requests.length, 4);
     assert.equal(requests[0].agentId, 'Ariadne');
+    assert.equal(requests[0].body.agentId, 'Ariadne');
+    assert.equal(requests[1].body.agentId, 'Ariadne');
     assert.equal(requests[1].body.requestContext.agentId, 'Ariadne');
+    assert.equal(requests[2].body.agentId, 'Ariadne');
+    assert.equal(requests[2].body.requestContext.agentId, 'Ariadne');
+    assert.equal(requests[3].body.agentId, 'Ariadne');
+    assert.equal(requests[3].body.requestContext.agentId, 'Ariadne');
 });
 
 test('MCP gate: backend-proxy memory tools fill agentId from bound credential before the diary policy gate', async () => {
@@ -215,6 +271,7 @@ test('MCP gate: backend-proxy memory tools fill agentId from bound credential be
     });
     assert.equal(result.isError, false);
     assert.equal(requests.length, 1);
+    assert.equal(requests[0].agentId, 'Ariadne');
     assert.equal(requests[0].requestContext.agentId, 'Ariadne');
 });
 

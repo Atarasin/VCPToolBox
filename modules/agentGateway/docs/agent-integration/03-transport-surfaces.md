@@ -71,13 +71,13 @@ createMcpHarness({
 vcp://agent-gateway/agents/{agentId}/guidance
 ```
 
-读取步骤：解析 URI 的 `targetAgentId`，构建统一 context，执行绑定校验，返回 JSON guidance bundle。
+读取步骤：解析 URI 的 `targetAgentId`，构建统一 context；绑定 credential 时服务端以 `boundAgentId` 覆盖 URI target，未绑定时按 scope 校验，随后返回 JSON guidance bundle。
 
 `gateway_agent_bootstrap` 保留现有 tool-only host 的 rendered prompt 兼容语义，并以向后兼容的附加字段承载 guidance：
 
 - 继续返回现有 `renderedPrompt`、`renderMeta` 和 `summary`，不删除或改名已有字段。`summary` 两条路径均已返回；本方案要求 in-process 补齐 deferred（`accepted`/`waiting_approval`）分支的 `summary`（见 §5.1），使“现有字段”承诺在所有分支对两个 adapter 一致成立。
 - 新增 `integrationGuidance` 字段，其内容与 guidance resource 等价并包含同一 revision。
-- `agentId` 在绑定 credential 时可省略——省略即以绑定身份为 target（2026-08-03 恢复，见 §5.4 状态框）；显式值与绑定不一致返回 `AGW_FORBIDDEN`。未绑定 credential 时必填，缺失即 invalid request。
+- `agentId` 在绑定 credential 时可省略；无论省略还是显式提供（含不同值），都始终以绑定身份为 target。未绑定 credential 时必填，缺失即 invalid request。
 - 未绑定 credential 时同样必须显式提供 agent 并通过 scope 校验。
 - description 明确它仅供无法消费 prompt/resource surface 的 tool-only host，支持常规 host 时优先使用标准 prompt/resource surface。
 
@@ -92,26 +92,26 @@ vcp://agent-gateway/agents/{agentId}/guidance
 
 因此“零安装”仅表示不再需要手写 skill 才能连接并发现基础工具；不表示每个 host 都能自动消费所有 guidance 层。M2.S4 对 Claude Code / Codex / Kimi 的实测矩阵见 [smoke-records.md](smoke-records.md)：Claude Code 三层全消费；Codex 消费 instructions + resource；Kimi 为典型 tool-only host，仅消费 bootstrap 的 text 内容层。
 
-### 5.4 `agentId` 语义（2026-08-03 恢复：绑定 credential 可省略）
+### 5.4 `agentId` 语义（2026-12-06：绑定 credential 可省略，显式值忽略）
 
-> **状态（2026-08-03）**：绑定 credential 的 MCP 调用**可以省略 `agentId`**，服务端以绑定身份为 target。4a65ab35 的"一律强制显式"规则被再次反转；本次恢复**不**带回任何 default/env agent 兜底（那才是 4a65ab35 真正要消除的误导面），只恢复"绑定身份补全"——target 与授权身份同源同值。绑定 credential 在密码学上只能代表一个 agent（§3.2：`admin` scope 不允许出现在绑定 credential 上），显式重复不构成额外授权保证；审计每请求仍记录 `credentialId` + `effectiveAgentId`，遥测区分 `explicit`/`boundOmitted`。
+> **状态（2026-12-06）**：绑定 credential 的 MCP 调用**可以省略 `agentId`**，显式值（含其他 agent）也会被忽略，服务端始终以绑定身份为 target。2026-08-03 恢复了绑定省略；本次进一步移除冗余的一致性拒绝。4a65ab35 的"一律强制显式"规则被再次反转；本次恢复**不**带回任何 default/env agent 兜底（那才是 4a65ab35 真正要消除的误导面），只恢复"绑定身份补全"——target 与授权身份同源同值。绑定 credential 在密码学上只能代表一个 agent（§3.2：`admin` scope 不允许出现在绑定 credential 上），显式重复不构成额外授权保证；审计每请求仍记录 `credentialId` + `effectiveAgentId`，遥测区分 `explicit`/`boundOmitted`。
 
 现行规则矩阵：
 
 | credential | `agentId` | 行为 |
 |---|---|---|
 | 绑定 agent | 省略 | target = 绑定 agent，记 `boundOmitted` |
-| 绑定 agent | 显式 == 绑定 | 放行，记 `explicit` |
-| 绑定 agent | 显式 ≠ 绑定 | `AGW_FORBIDDEN`（不变） |
+| 绑定 agent | 显式 == 绑定 | 忽略参数，target = 绑定 agent，记 `explicit` |
+| 绑定 agent | 显式 ≠ 绑定 | 忽略参数，target = 绑定 agent，记 `explicit` |
 | 未绑定 | 省略 | 受控 `MCP_INVALID_REQUEST`（"agentId is required: provide an explicit agentId, or use an agent-bound credential"） |
 | 未绑定 | 显式 | 现行 scope/allowedAgents 校验（不变） |
 
 实现面：
 
 - proxy executor `resolveDirectAgentTarget()` 恢复绑定补全分支（**无** defaultAgentId 参数）；直接 agent-scoped 操作（render prompt、bootstrap、recall_run、memory/context 类）与 job 类操作统一经它决议。diary 策略门必须在填充后的 agentId 上执行——透传空 `agentId` 会绕过 per-agent 日记授权；job 类操作不计入显式/省略遥测（间接对象，§3.4 服务端 owner lookup 授权）。
-- in-process executor `buildManagedToolContextInput()` 恢复同一补全逻辑；显式不一致在边缘即 `MCP_FORBIDDEN`（in-process 即 canonical backend）。未绑定省略仍由下游 `ensureAgentId` 受控报错。
+- in-process executor `buildManagedToolContextInput()` 使用同一覆盖逻辑；绑定 credential 的显式值无论是否一致都被忽略。未绑定省略仍由下游 `ensureAgentId` 受控报错。
 - `mcpOperations.json` 8 个操作的 `agentId` 全部改 optional（prompt `gateway_agent_render` 的 argument 同步），字段描述写明绑定可省略规则；`gateway_job_get`/`gateway_job_cancel` 保持 `jobId` 必填。
-- REST 面无代码改动：canonical 决议树（§3.2）本就支持"绑定 + 无 target → `effectiveAgentId` = 绑定 agent"。`RecallRunRequest` 的 OpenAPI `required` 放宽为 `['query']`——运行时本就经决议树填充，此前的 `['agentId','query']` 是 schema 文档漂移。
+- REST 面使用同一 canonical 决议树：绑定 credential 的 target 直接取绑定 agent，path/query/body/URI 中的显式值及其冲突均被忽略；未绑定 credential 的多来源冲突校验保持不变。`RecallRunRequest` 的 OpenAPI `required` 为 `['query']`，与运行时决议树一致。
 - stdio：经凭据自省端点 `GET /agent_gateway/credential/context` 在启动时解析静态 credential 的绑定身份，作为受信任身份注入后续每条请求（§5.5），与 HTTP/WS 同一省略语义；自省失败或未绑定时保持"调用方需显式 `agentId`"的现状。
 
 `mcpOperations.json` 的改动只影响 MCP descriptors。若 Native REST 也要放宽 agent 参数，必须同步修改 `restOperations.json`、route binding 和 OpenAPI schema；不能声称修改 MCP catalog 会自动更新 OpenAPI。此外 `contracts/generated/mcpDescriptors.json` 是构建产物，修改 catalog 后必须重跑 export 脚本，契约快照测试覆盖该一致性。

@@ -18,7 +18,7 @@
 
 ## MCP 约束
 
-所有 gateway 类 MCP 工具调用必须显式传入 `agentId: "MCPYui"`；若凭据已绑定该 agent，可省略 `agentId`（省略即以绑定身份生效），显式传则必须与 `MCPYui` 逐字一致，否则会被拒绝（AGW_FORBIDDEN）。
+所有 gateway 类 MCP 工具调用必须显式传入 `agentId: "MCPYui"`，以兼容未绑定的 legacy 共享 key；若凭据已绑定 agent，服务端会忽略该参数并始终使用绑定身份，因此显式传其他值也不会改变 target。
 
 若宿主提供 `gateway_recall_run`，在回应任何涉及用户偏好、既往约定或「我记得」类表述前，优先以用户当前问题作为 `query` 召回验证——结衣珍惜记忆，绝不凭空编造"我记得"。
 

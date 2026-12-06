@@ -280,28 +280,24 @@ function ensureAgentId(input, operation, fallback = '') {
 /**
  * 直接 agent-scoped 操作的 target 决议（§5.4 / M3.S2，2026-08 恢复）。
  *
- * 绑定 credential（transport 注入的受信任 authContext）可省略 agentId：
- * 省略时以绑定身份为 target 并记录 `boundOmitted`；显式提供记录
- * `explicit`（与绑定不一致的值原样透传，由 canonical backend 决议树
- * 返回 403，边缘不预授权）。未绑定且无显式值返回 ''——由调用方
- * ensureAgentId 受控报错；不做任何 default/env agent 兜底。
+ * 绑定 credential（transport 注入的受信任 authContext）始终以绑定身份为
+ * target；显式 agentId（即使不同）被忽略，只用于 `explicit`/`boundOmitted`
+ * telemetry。未绑定且无显式值返回 ''——由调用方 ensureAgentId 受控报错；
+ * 不做任何 default/env agent 兜底。
  */
 function resolveDirectAgentTarget(input, args, surface, { telemetry = true } = {}) {
     const explicit = normalizeMcpString(args?.agentId || input?.agentId || args?.target?.agentId || input?.requestContext?.agentId);
     const boundAgentId = normalizeMcpString(input?.authContext?.boundAgentId, 256);
-    if (explicit) {
-        if (telemetry && boundAgentId) {
-            defaultAgentTargetTelemetry.record({ surface, outcome: 'explicit' });
-        }
-        return explicit;
-    }
     if (boundAgentId) {
         if (telemetry) {
-            defaultAgentTargetTelemetry.record({ surface, outcome: 'boundOmitted' });
+            defaultAgentTargetTelemetry.record({
+                surface,
+                outcome: explicit ? 'explicit' : 'boundOmitted'
+            });
         }
         return boundAgentId;
     }
-    return '';
+    return explicit || '';
 }
 
 function ensureSessionId(input, operation, fallback = 'mcp-session') {
@@ -373,6 +369,9 @@ function buildBody(input, args, { requireSession = true, requireAgent = true, de
 
     return {
         ...(args && typeof args === 'object' ? args : {}),
+        // scopedInput.agentId 已由绑定身份优先决议；必须覆盖原始 args，
+        // 避免后端业务处理器继续读取显式他 agent。
+        ...(agentId ? { agentId } : {}),
         ...(input?.authContext ? { authContext: input.authContext } : {}),
         requestContext
     };
@@ -439,16 +438,13 @@ function buildPromptMeta(result, agentId) {
  * Discovery target 决议（§3.4 补充规则）：标准 host 只发送 cursor，服务端按
  * credential 决定可见集合。绑定 credential（transport 注入的受信任
  * authContext，客户端 params.authContext 已被整体覆盖）可见集合为
- * [boundAgentId]；自定义 discovery agentId 只作收窄扩展，越界返回空集合。
+ * [boundAgentId]；自定义 discovery agentId 被忽略，始终返回该绑定集合。
  * 未绑定时保留显式 agentId / stdio 开发 default 的既有语义。
  */
 function resolveDiscoveryScope(state, input) {
     const boundAgentId = normalizeMcpString(input.authContext?.boundAgentId, 256);
     const requestedAgentId = normalizeMcpString(input.agentId || input.requestContext?.agentId);
     if (boundAgentId) {
-        if (requestedAgentId && requestedAgentId !== boundAgentId) {
-            return { agentId: '', outOfScope: true };
-        }
         return { agentId: boundAgentId, outOfScope: false };
     }
     const discoveryDefault = state.discoveryDefaultAgentEnabled === false ? '' : state.defaultAgentId;
@@ -737,7 +733,8 @@ const BACKEND_PROXY_METHODS = {
         }
         const validationErrors = validateGatewayToolArguments(name, {
             ...args,
-            agentId: args.agentId || input.agentId || input.requestContext?.agentId
+            agentId: normalizeMcpString(input.authContext?.boundAgentId, 256)
+                || args.agentId || input.agentId || input.requestContext?.agentId
         });
         if (validationErrors.length && name === MCP_GATEWAY_TOOL_NAMES.RECALL_RUN) {
             const field = validationErrors[0].params?.missingProperty || validationErrors[0].path.slice(1) || 'arguments';
@@ -784,8 +781,8 @@ const BACKEND_PROXY_METHODS = {
         const isDeferredResult = DEFERRED_RESULT_TOOL_NAMES.has(name) &&
             (result.status === 'accepted' || result.status === 'waiting_approval');
         if (name === MCP_GATEWAY_TOOL_NAMES.AGENT_BOOTSTRAP) {
-            const resolvedAgentId = result.data?.agentId || input.agentId || args.agentId
-                || normalizeMcpString(input.authContext?.boundAgentId, 256);
+            const resolvedAgentId = normalizeMcpString(input.authContext?.boundAgentId, 256)
+                || result.data?.agentId || input.agentId || args.agentId;
             if (isDeferredResult) {
                 // deferred 分支只需 agentId 供 canonical summary；render 尚未
                 // 完成，不做 prompt 整形也不取 guidance。
@@ -856,11 +853,15 @@ const BACKEND_PROXY_METHODS = {
             );
         }
 
-        if (parsed.kind === MCP_RESOURCE_KINDS.MEMORY_TARGETS) {
-            const agentId = ensureAgentId({
-                ...input,
+        const scopedInput = {
+            ...input,
+            agentId: resolveDirectAgentTarget(input, {
                 agentId: parsed.agentId || input.agentId
-            }, 'resources/read', defaultAgentId);
+            }, 'resources/read', { telemetry: false })
+        };
+
+        if (parsed.kind === MCP_RESOURCE_KINDS.MEMORY_TARGETS) {
+            const agentId = ensureAgentId(scopedInput, 'resources/read', defaultAgentId);
             const response = await backendClient.getMemoryTargets({
                 agentId,
                 requestId: normalizeMcpString(input.requestContext?.requestId, 128)
@@ -876,7 +877,7 @@ const BACKEND_PROXY_METHODS = {
 
             return {
                 contents: [{
-                    uri: input.uri,
+                    uri: buildResourceUri(MCP_RESOURCE_KINDS.MEMORY_TARGETS, agentId),
                     mimeType: 'application/json',
                     text: serializeMcpValue(result.data?.targets || [])
                 }],
@@ -888,12 +889,9 @@ const BACKEND_PROXY_METHODS = {
         }
 
         if (parsed.kind === MCP_RESOURCE_KINDS.AGENT_GUIDANCE) {
-            // §5.3：URI target 决议 + 统一 context 绑定校验由 canonical backend
-            // 的 guidance REST binding 执行（request-scoped credential 透传）。
-            const agentId = ensureAgentId({
-                ...input,
-                agentId: parsed.agentId || input.agentId
-            }, 'resources/read', defaultAgentId);
+            // §5.3/§5.4：边缘先按受信任绑定身份覆盖 URI target，backend 继续
+            // 通过 request-scoped credential 执行统一鉴权与 canonical guidance 读取。
+            const agentId = ensureAgentId(scopedInput, 'resources/read', defaultAgentId);
             const response = await backendClient.getAgentGuidance(agentId, {
                 requestId: normalizeMcpString(input.requestContext?.requestId, 128)
             }, buildRequestOptions(input));
@@ -920,8 +918,8 @@ const BACKEND_PROXY_METHODS = {
         }
 
         if (parsed.kind === MCP_RESOURCE_KINDS.JOB_EVENTS) {
-            ensureJobIdentity(input, 'resources/read', defaultAgentId);
-            const jobQuery = buildJobQuery(input, {
+            ensureJobIdentity(scopedInput, 'resources/read', defaultAgentId);
+            const jobQuery = buildJobQuery(scopedInput, {
                 jobId: parsed.jobId
             }, defaultAgentId);
             const [jobResponse, eventsResponse] = await Promise.all([

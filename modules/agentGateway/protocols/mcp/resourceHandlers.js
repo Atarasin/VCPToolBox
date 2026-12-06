@@ -97,12 +97,15 @@ function createReadResourceHandler(bundle, context) {
             });
         }
 
-        const { kind, agentId, jobId } = parsed;
-        const resourceAgentId = agentId || input.agentId || input.requestContext?.agentId;
+        const { kind, agentId: parsedAgentId, jobId } = parsed;
+        const requestedAgentId = parsedAgentId || input.agentId || input.requestContext?.agentId;
         const { requestContext, authContext } = context.buildMcpContexts(bundle, {
             ...input,
-            ...(resourceAgentId ? { agentId: resourceAgentId } : {})
+            ...(requestedAgentId ? { agentId: requestedAgentId } : {})
         }, 'mcp-resources-read');
+        // buildMcpContexts 只按受信任绑定身份覆盖 target；URI、payload 和 meta
+        // 统一使用同一 effectiveAgentId，避免只改返回外壳而实际读取他 agent。
+        const resourceAgentId = requestContext.agentId || requestedAgentId;
         if (kind === MCP_RESOURCE_KINDS.JOB_EVENTS) {
             context.ensureJobIdentity(requestContext, authContext, 'resources/read');
         } else {
@@ -119,7 +122,7 @@ function createReadResourceHandler(bundle, context) {
 
         let payload;
         try {
-            payload = await handler({ agentId, jobId, authContext, requestContext });
+            payload = await handler({ agentId: resourceAgentId, jobId, authContext, requestContext });
         } catch (error) {
             if (error?.code === 'AGENT_NOT_FOUND') {
                 throw createMcpError(MCP_ERROR_CODES.NOT_FOUND, error.message, {
@@ -135,13 +138,15 @@ function createReadResourceHandler(bundle, context) {
             contents: [{
                 uri: kind === MCP_RESOURCE_KINDS.JOB_EVENTS
                     ? createJobEventsResource(jobId).uri
-                    : buildResourceUri(kind, agentId),
+                    : buildResourceUri(kind, resourceAgentId),
                 mimeType: 'application/json',
                 text: serializeMcpValue(payload)
             }],
             meta: {
                 requestId: requestContext.requestId,
-                ...(agentId ? { agentId } : {}),
+                ...(kind !== MCP_RESOURCE_KINDS.JOB_EVENTS && resourceAgentId
+                    ? { agentId: resourceAgentId }
+                    : {}),
                 ...(jobId ? { jobId } : {})
             }
         };

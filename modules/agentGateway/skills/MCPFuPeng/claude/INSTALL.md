@@ -74,6 +74,6 @@ curl -s --noproxy '*' -H "Authorization: Bearer $AGENT_GATEWAY_TOKEN" \
 ## 出处
 
 - guidance revision：`sha256:1698eb95277fa4f520718bcfe3ae59ed7bb2554e69b2ed1b3595da8dfe50ab39`
-- 生成时间：`2026-12-04T15:07:52.331Z`
+- 生成时间：`2026-12-06T04:19:19.786Z`
 
 本文件与 `SKILL.md` 由网关按 guidance 渲染生成，不要手改——改配置后重新导出。

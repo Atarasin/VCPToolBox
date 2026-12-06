@@ -46,12 +46,12 @@
 实现要求：
 
 - `agentId` 是输入兼容字段，不是授权依据。
-- 同一请求若从 path、query、body、resource URI 等位置得到多个非空 target candidate，所有 candidate 必须规范化后完全相等；任何冲突均返回 `AGW_INVALID_REQUEST`，不得使用“path 优先”或“body 覆盖”的静默选边规则。
+- 对未绑定 credential，同一请求若从 path、query、body、resource URI 等位置得到多个非空 target candidate，所有 candidate 必须规范化后完全相等；任何冲突均返回 `AGW_INVALID_REQUEST`，不得使用“path 优先”或“body 覆盖”的静默选边规则。绑定 credential 直接以 `boundAgentId` 为唯一 target，不读取或比较客户端 candidate。
 - 写回 `requestContext.agentId = effectiveAgentId` 和 `authContext.agentId = effectiveAgentId` 后，才可进入既有 `ensureAgentId` 或 operation validator。
 - `requestContext` / `authContext` 同时写入 `credentialId`、`credentialRevision`、`credentialSubject`、`boundAgentId`、`targetAgentId` 与 `effectiveAgentId`；来自客户端 body 的同名字段一律丢弃，不能覆盖认证结果。
-- 不新增 `AGW_PERMISSION_DENIED`。有效凭据访问错误 target 一律使用已存在的 `AGW_FORBIDDEN`，并映射为 MCP `MCP_FORBIDDEN` / REST 403。
+- 不新增 `AGW_PERMISSION_DENIED`。绑定 credential 忽略客户端显式 target；未绑定 credential 访问 `allowedAgents` 之外的 target 使用已存在的 `AGW_FORBIDDEN`，并映射为 MCP `MCP_FORBIDDEN` / REST 403。
 - 管理员跨 agent 操作必须具备显式 `admin` scope；不能借由未绑定 credential 隐式放行。
-- **`admin` scope 只允许出现在 `boundAgentId: null` 的 credential 上**（配置校验强制，违例时拒绝发布 security snapshot）。绑定 credential 的决议树无 admin 分支——target 不同即 `AGW_FORBIDDEN`，无例外。这保证决议树只有上面一张，跨 agent 能力与单 agent 身份不会叠加在同一把凭据上；需要两种能力的运维方持有两把 credential。
+- **`admin` scope 只允许出现在 `boundAgentId: null` 的 credential 上**（配置校验强制，违例时拒绝发布 security snapshot）。绑定 credential 的决议树无 admin 分支——客户端 `agentId`（含不同值与多来源冲突值）一律忽略，始终以绑定身份执行。这保证跨 agent 能力与单 agent 身份不会叠加在同一把凭据上，也避免多余参数破坏幂等重试；需要跨 agent 能力的运维方使用另一把 unbound credential。
 
 ### 3.3 凭据呈现、proxy 透传与存量认证路径归一化
 
@@ -82,12 +82,12 @@
 
 | 入口 | target 来源 | 必须执行的校验 |
 |---|---|---|
-| MCP tool | `arguments.agentId` 或 bound credential | 绑定一致性与 scope |
-| MCP prompt | prompt arguments 或 bound credential | 绑定一致性与 scope |
-| MCP resource | `vcp://.../{agentId}/...` URI | URI agent 与绑定身份一致 |
+| MCP tool | `arguments.agentId` 或 bound credential | bound 时忽略参数；否则校验 target 与 scope |
+| MCP prompt | prompt arguments 或 bound credential | bound 时忽略参数；否则校验 target 与 scope |
+| MCP resource | `vcp://.../{agentId}/...` URI | bound 时忽略 URI agent；否则校验 target 与 scope |
 | MCP job / job-event resource | `jobId` 对应的服务端 owner snapshot | owner credential subject/revision、agent 与受信任 session 校验 |
 | MCP discovery | credential 的可见 agent 集合 | 按下述确定规则生成 list；不依赖非标准 agent 参数 |
-| Native REST | `req.params.agentId`、query 或 body | path/query/body target 与绑定身份一致 |
+| Native REST | `req.params.agentId`、query 或 body | bound 时全部忽略；否则校验多来源一致性与 scope |
 | Native job / event | `jobId` 对应 owner；无 jobId 时为可见 owner 集合 | 先查 owner 再授权，客户端 agent 仅作一致性断言 |
 | Native agent list | credential 的可见 agent 集合 | `/agents` 只返回可见 agent，不返回全 registry |
 | HTTP MCP session | session 的 credential snapshot | 创建与后续请求均验证 credential identity |
@@ -97,7 +97,7 @@
 
 补充规则：
 
-- **MCP discovery 不把自定义 `agentId` list 参数当作正确性前提。** 标准 host 通常只发送 cursor，服务端按 credential 决定结果：绑定 credential 的 `tools/list` 返回 canonical gateway tools 与该 agent 可见的动态工具，`resources/list` 只返回该 agent 资源；未绑定 credential 的 `tools/list` 仅返回所有 agent 共享且名称/输入 schema 稳定的 canonical gateway tools，不合并 per-agent 动态工具，`resources/list` 按稳定 agentId 排序、分页枚举 `allowedAgents` 对应资源；`prompts/list` 始终只返回不含 agent 内容的 canonical prompt descriptor。`admin` 按全量可见集合执行同一规则。服务端可兼容自定义 discovery agentId 作为**收窄扩展**，但越界时 list 返回空集合，且不得在文档或客户端生成物中依赖该扩展。
+- **MCP discovery 不把自定义 `agentId` list 参数当作正确性前提。** 标准 host 通常只发送 cursor，服务端按 credential 决定结果：绑定 credential 的 `tools/list` 返回 canonical gateway tools 与该 agent 可见的动态工具，`resources/list` 只返回该 agent 资源；未绑定 credential 的 `tools/list` 仅返回所有 agent 共享且名称/输入 schema 稳定的 canonical gateway tools，不合并 per-agent 动态工具，`resources/list` 按稳定 agentId 排序、分页枚举 `allowedAgents` 对应资源；`prompts/list` 始终只返回不含 agent 内容的 canonical prompt descriptor。`admin` 按全量可见集合执行同一规则。服务端可兼容自定义 discovery agentId 作为**收窄扩展**，但仅对未绑定 credential 生效：越界时 list 返回空集合；绑定 credential 始终忽略该参数并返回绑定 agent 的冻结可见集合。文档与客户端生成物不得依赖该扩展。
 - **本阶段继续发布 `tools/resources/prompts.listChanged: false`，因此 discovery 必须按 session 冻结。** initialize 成功时生成 `{ discoveryRevision, tools, resources, prompts, visibleAgents }` 只读快照；HTTP 自愈 discovery 在首次无 session list 请求时创建短 TTL discovery session，并在该 session 创建时生成同样的冻结快照。同一 HTTP/discovery session、WebSocket connection 或 stdio 进程后续 list/pagination 均读取该快照，cursor 绑定 `discoveryRevision`，不能跨 revision 或跨 credential subject 使用。agent policy、动态工具、guidance 发布状态或 agent directory 变化只影响新 session；credential 的 bound agent、allowedAgents 或 scope 变化仍按 §3.6 立即使旧 session/connection 失效。即使旧快照仍列出某项能力，实际 tool/resource 调用必须按当前 auth/policy 再授权。未来若要热推送列表变化，必须单独启用 `listChanged:true` 并实现三 transport 的标准通知，不在本阶段半实现。
 - `VCP_MCP_DEFAULT_AGENT_ID` 不再参与外部 HTTP / WebSocket discovery 授权；只保留给 §5.5 的无绑定本地 stdio 开发兼容。生产环境使用未绑定 MCP credential 时，具体 tool/prompt 调用仍须显式提供 agentId，resource read 则从 URI 取得 agent。
 - **Native discovery 同步过滤**：`GET /agent_gateway/agents` 按相同可见集合返回；`capabilities`、agent detail/render/guidance/integration 等 detail 操作继续走单 target 决议。不得把“REST 没有 MCP list 方法”当作返回全 registry 的理由。

@@ -64,7 +64,7 @@ MCP prompt 面 `prompts/get` 渲染同一份内容，但多数宿主把 MCP prom
 
 # MCP 工具调用规范
 
-所有 gateway 类工具调用必须显式传入 `agentId: "MCPQuill"`；若凭据已绑定该 agent，可省略（省略即按绑定身份生效），显式传则必须逐字一致，否则会被拒绝（AGW_FORBIDDEN）。
+所有 gateway 类工具调用必须显式传入 `agentId: "MCPQuill"`，以兼容未绑定的 legacy 共享 key；若凭据已绑定 agent，服务端会忽略该参数并始终使用绑定身份，因此显式传其他值也不会改变 target。
 
 ```json
 { "agentId": "MCPQuill", "query": "..." }

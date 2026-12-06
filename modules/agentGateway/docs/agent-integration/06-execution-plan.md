@@ -113,7 +113,7 @@
 
 依赖：S2。
 
-- [x] T1 bound/unbound/admin 的 tools/resources/prompts list 确定规则(§3.4 补充规则;不依赖非标准 discovery agentId,越界返回空集合)。
+- [x] T1 bound/unbound/admin 的 tools/resources/prompts list 确定规则(§3.4 补充规则;不依赖非标准 discovery agentId;bound 忽略该参数,unbound 越界返回空集合)。
 - [x] T2 initialize-time 冻结 discovery snapshot:`{ discoveryRevision, tools, resources, prompts, visibleAgents }`,cursor 绑定 revision,保持 `listChanged:false`(§3.4)。
 - [x] T3 HTTP 自愈 discovery 的短 TTL discovery session 同规则冻结。
 - [x] T4 外部 HTTP/WS discovery 移除 `VCP_MCP_DEFAULT_AGENT_ID` 授权参与(仅保留 §5.5 stdio 开发兼容)。
@@ -193,7 +193,7 @@
 
 - [x] T1 未绑定 credential 对直接 agent-scoped 操作保持 agentId 必填(受控 400);间接对象继续 owner lookup(§5.4)。（4a65ab35 曾扩展为绑定与否一律必填，2026-08-03 回到本表述）
 - [x] T2 显式 `agentId` 调用比例 telemetry(`/agent_gateway/metrics` 的 `agentTarget` 段)与兼容说明;完成迁移后再评估废弃时间表。（`boundOmitted` 埋点 4a65ab35 曾移除，2026-08-03 恢复记录；统计结构一直保留）
-- [x] T3 M3 门禁:绑定省略成功/显式同 agent 成功/显式他 agent 403/未绑定省略 400/job 按 owner 授权。（4a65ab35 期间曾为"省略一律 invalid request"，2026-08-03 恢复本门禁）
+- [x] T3 M3 门禁:绑定省略成功/显式同 agent 成功/显式他 agent 仍成功且使用 bound target/未绑定省略 400/job 按 owner 授权。（2026-12-06 起显式他 agent 不再 403；4a65ab35 期间曾为"省略一律 invalid request"，2026-08-03 恢复省略兼容）
 
 ---
 

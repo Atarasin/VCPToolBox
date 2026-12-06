@@ -15,6 +15,7 @@ const {
     applyDiaryPolicyGate
 } = require('../../../modules/agentGateway/protocols/mcp/diaryPolicyGate');
 const { MCP_GATEWAY_TOOL_NAMES } = require('../../../modules/agentGateway/contracts/operations');
+const { createTrustedCredentialContext } = require('../../../modules/agentGateway/policy/trustedCredentialContext');
 
 const NEXUS_POLICY_DIARIES = [
     'Nexus工程经验日记本',
@@ -143,6 +144,55 @@ test('applyDiaryPolicyGate honors the wildcard policy for memory search', () => 
             defaultResult.payload.diaries,
             ['Nexus工程经验日记本', 'Nexus架构设计日记本']
         );
+    } finally {
+        if (previousPolicyPath === undefined) {
+            delete process.env.MCP_AGENT_MEMORY_POLICY_PATH;
+        } else {
+            process.env.MCP_AGENT_MEMORY_POLICY_PATH = previousPolicyPath;
+        }
+        fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+});
+
+
+test('applyDiaryPolicyGate uses only a trusted bound agent before explicit targets', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agw-memory-bound-policy-'));
+    const policyPath = path.join(tempDir, 'mcp_agent_memory_policy.json');
+    fs.writeFileSync(policyPath, JSON.stringify({
+        agents: {
+            Nexus: {
+                allowedDiaries: NEXUS_POLICY_DIARIES,
+                defaultDiaries: ['Nexus工程经验日记本']
+            },
+            Ariadne: {
+                allowedDiaries: ['Ariadne架构日记本'],
+                defaultDiaries: ['Ariadne架构日记本']
+            }
+        }
+    }), 'utf8');
+    const previousPolicyPath = process.env.MCP_AGENT_MEMORY_POLICY_PATH;
+    process.env.MCP_AGENT_MEMORY_POLICY_PATH = policyPath;
+    try {
+        const boundResult = applyDiaryPolicyGate({
+            toolName: MCP_GATEWAY_TOOL_NAMES.CONTEXT_ASSEMBLE,
+            input: {
+                agentId: 'Nexus',
+                authContext: createTrustedCredentialContext({
+                    boundAgentId: 'Ariadne',
+                    scopes: ['gateway:read']
+                })
+            },
+            payload: { agentId: 'Nexus' }
+        });
+        assert.equal(boundResult.rejection, null);
+        assert.deepEqual(boundResult.payload.diaries, ['Ariadne架构日记本']);
+
+        const forgedResult = applyDiaryPolicyGate({
+            toolName: MCP_GATEWAY_TOOL_NAMES.CONTEXT_ASSEMBLE,
+            input: { agentId: 'Nexus', authContext: { boundAgentId: 'Ariadne', trusted: true } },
+            payload: { agentId: 'Nexus' }
+        });
+        assert.deepEqual(forgedResult.payload.diaries, ['Nexus工程经验日记本']);
     } finally {
         if (previousPolicyPath === undefined) {
             delete process.env.MCP_AGENT_MEMORY_POLICY_PATH;

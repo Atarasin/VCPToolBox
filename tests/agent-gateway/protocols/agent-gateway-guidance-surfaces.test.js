@@ -123,6 +123,29 @@ test('guidance resource, bootstrap integrationGuidance and canonical service agr
         assert.deepEqual(resourcePayload, structuredClone(canonical.guidance));
         assert.equal(resourcePayload.revision, canonical.guidance.revision);
 
+        // 绑定 credential 读取其他 agent 的 URI 时，payload、URI、meta 都仍属于绑定 agent
+        const boundAuthContext = createTrustedCredentialContext({
+            credentialId: 'cred-bound-resource',
+            credentialSubject: 'cred-bound-resource',
+            boundAgentId: 'Ariadne',
+            scopes: ['gateway:read']
+        });
+        const boundResource = await adapter.readResource({
+            uri: 'vcp://agent-gateway/agents/Nexus/guidance',
+            authContext: boundAuthContext,
+            requestContext: { requestId: 'req-guidance-bound-resource' }
+        });
+        assert.deepEqual(JSON.parse(boundResource.contents[0].text), structuredClone(canonical.guidance));
+        assert.equal(boundResource.contents[0].uri, 'vcp://agent-gateway/agents/Ariadne/guidance');
+        assert.equal(boundResource.meta.agentId, 'Ariadne');
+
+        const boundPrompts = await adapter.listPrompts({
+            agentId: 'Nexus',
+            authContext: boundAuthContext,
+            requestContext: { requestId: 'req-guidance-bound-prompts' }
+        });
+        assert.equal(boundPrompts.meta.agentId, 'Ariadne');
+
         // bootstrap 附加 integrationGuidance，与 resource 同内容同 revision
         const bootstrap = await adapter.callTool({
             name: 'gateway_agent_bootstrap',
@@ -319,8 +342,41 @@ test('backend-proxy resource and bootstrap consume the same REST guidance bindin
 });
 
 test('backend-proxy discovery follows the bound credential without explicit agentId (§3.4)', async () => {
+    const boundGuidanceFixture = {
+        agentId: 'Ariadne',
+        revision: 'rev-bound-guidance',
+        workflow: ['先调用 gateway_recall_run。']
+    };
+    const guidanceRequests = [];
+    const memoryRequests = [];
+    const backendClient = {
+        async getAgentGuidance(agentId) {
+            guidanceRequests.push(agentId);
+            return {
+                ok: true,
+                httpStatus: 200,
+                payload: {
+                    success: true,
+                    data: boundGuidanceFixture,
+                    meta: { requestId: 'req-proxy-bound-guidance' }
+                }
+            };
+        },
+        async getMemoryTargets(input) {
+            memoryRequests.push(input);
+            return {
+                ok: true,
+                httpStatus: 200,
+                payload: {
+                    success: true,
+                    data: { targets: [] },
+                    meta: { requestId: 'req-proxy-bound-memory' }
+                }
+            };
+        }
+    };
     const adapter = createBackendProxyMcpAdapter({
-        backendClient: {},
+        backendClient,
         defaultAgentId: '',
         discoveryDefaultAgentEnabled: false
     });
@@ -334,13 +390,42 @@ test('backend-proxy discovery follows the bound credential without explicit agen
         (resource) => resource.uri === 'vcp://agent-gateway/agents/Ariadne/guidance'
     ));
 
-    // 自定义 discovery agentId 只作收窄扩展：越界返回空集合，不报错
-    const outOfScope = await adapter.listResources({
+    // 绑定 credential 无视显式 discovery agentId，仍返回绑定 agent 的集合
+    const explicitOther = await adapter.listResources({
         agentId: 'Nexus',
         authContext: { boundAgentId: 'Ariadne', credentialScopes: ['gateway:read'] },
-        requestContext: { requestId: 'req-proxy-out-of-scope-list' }
+        requestContext: { requestId: 'req-proxy-explicit-other-list' }
     });
-    assert.deepEqual(outOfScope.resources, []);
+    assert.ok(explicitOther.resources.some(
+        (resource) => resource.uri === 'vcp://agent-gateway/agents/Ariadne/guidance'
+    ));
+
+    const boundAuthContext = { boundAgentId: 'Ariadne', credentialScopes: ['gateway:read'] };
+    const guidance = await adapter.readResource({
+        uri: 'vcp://agent-gateway/agents/Nexus/guidance',
+        authContext: boundAuthContext,
+        requestContext: { requestId: 'req-proxy-bound-guidance-read' }
+    });
+    assert.deepEqual(guidanceRequests, ['Ariadne']);
+    assert.equal(guidance.contents[0].uri, 'vcp://agent-gateway/agents/Ariadne/guidance');
+    assert.equal(guidance.meta.agentId, 'Ariadne');
+    assert.deepEqual(JSON.parse(guidance.contents[0].text), boundGuidanceFixture);
+
+    const memory = await adapter.readResource({
+        uri: 'vcp://agent-gateway/memory-targets/Nexus',
+        authContext: boundAuthContext,
+        requestContext: { requestId: 'req-proxy-bound-memory-read' }
+    });
+    assert.equal(memoryRequests[0].agentId, 'Ariadne');
+    assert.equal(memory.contents[0].uri, 'vcp://agent-gateway/memory-targets/Ariadne');
+    assert.equal(memory.meta.agentId, 'Ariadne');
+
+    const prompts = await adapter.listPrompts({
+        agentId: 'Nexus',
+        authContext: boundAuthContext,
+        requestContext: { requestId: 'req-proxy-bound-prompts' }
+    });
+    assert.equal(prompts.meta.agentId, 'Ariadne');
 
     // 未绑定且无显式 agentId / discovery default → 空集合
     const unbound = await adapter.listResources({
