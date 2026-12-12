@@ -70,6 +70,7 @@
 | 添加新API端点 | [API_ROUTES.md](./API_ROUTES.md) § 路由挂载流程 |
 | 优化RAG检索 | [MEMORY_SYSTEM.md](./MEMORY_SYSTEM.md) § TagMemo算法 |
 | 上手机忆/日记系统 | [VCP记忆管理系统.md](./VCP记忆管理系统.md) |
+| 实施 AgentGateway 项目绑定、设计助手与自动召回 | [AgentGateway 统一执行路线图](./design/2026-12-12_AgentGateway统一执行路线图.md) |
 | 理解V9全上下文降噪与传播底座 | [TagMemo_Wave_Algorithm_Deep_Dive.md](./TagMemo_Wave_Algorithm_Deep_Dive.md) |
 | 深入RiverMemo拓扑V3与Ω泛函 | [RIVERMEMO_TOPOLOGY_V3.md](./RIVERMEMO_TOPOLOGY_V3.md) |
 | 部署分布式节点 | [DISTRIBUTED_ARCHITECTURE.md](./DISTRIBUTED_ARCHITECTURE.md) § 节点注册 |
